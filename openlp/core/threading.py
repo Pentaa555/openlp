@@ -73,7 +73,7 @@ def run_thread(worker, thread_name, can_start=True):
     worker.quit.connect(worker.deleteLater)
     # when used from the FTW the main window is not yet available
     if main_window:
-        worker.error.connect(main_window.error_message)
+        worker.error.connect(main_window.error_message, QtCore.Qt.ConnectionType.QueuedConnection)
     thread.finished.connect(thread.deleteLater)
     thread.finished.connect(make_remove_thread(thread_name))
     if can_start:
