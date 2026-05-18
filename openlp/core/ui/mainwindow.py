@@ -540,6 +540,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         Registry().register_function('theme_change_global', self.default_theme_changed)
         Registry().register_function('config_screen_changed', self.screen_changed)
         Registry().register_function('bootstrap_post_set_up', self.bootstrap_post_set_up)
+        Registry().register_function('bootstrap_completion', self._auto_launch_stage_display)
         # Reset the cursor
         self.application.set_normal_cursor()
         # Starting up web services
@@ -1317,6 +1318,12 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
             except Exception:
                 pass
         self._stage_displays = []
+
+    def _auto_launch_stage_display(self):
+        """Launch the stage display on startup when screens are configured in settings."""
+        selected = self.settings.value('core/stage screens') or []
+        if isinstance(selected, list) and selected:
+            self.toggle_stage_display(True)
 
     def toggle_stage_display(self, is_visible: bool):
         """

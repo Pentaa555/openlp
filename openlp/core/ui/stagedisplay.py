@@ -178,23 +178,23 @@ class StageDisplayWindow(QtWidgets.QWidget):
         sep.setStyleSheet('background-color: #333333; max-height: 1px;')
         root.addWidget(sep)
 
-        # --- Footer: next slides (1-3) + clock at bottom-right ---------------
+        # --- Footer: next slide (left) + clock (right) on the same row --------
         self._footer = QtWidgets.QWidget()
         self._footer.setFixedHeight(self._next_h)
-        ftr = QtWidgets.QVBoxLayout(self._footer)
+        ftr = QtWidgets.QHBoxLayout(self._footer)
         ftr.setContentsMargins(0, 4, 0, 0)
-        ftr.setSpacing(0)
+        ftr.setSpacing(12)
 
-        # Next slide text display (will show 1-3 slides)
+        # Next slide text — left side, expands to fill available width
         self._next_label = QtWidgets.QLabel()
         self._next_label.setStyleSheet('color: #888888; font-size: 13px;')
         self._next_label.setWordWrap(False)
-        self._next_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
+        self._next_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft)
         ftr.addWidget(self._next_label, 1)
 
-        # Clock label - positioned at bottom-right
+        # Clock label — right side, takes only the space it needs
         self._clock_label = QtWidgets.QLabel()
-        self._clock_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignBottom)
+        self._clock_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignRight)
         self._clock_label.setStyleSheet('color: #FFFF00; font-size: 20px; font-weight: bold;')
         ftr.addWidget(self._clock_label, 0)
 
@@ -248,6 +248,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
     def _apply_settings(self, *_args):
         """Read stage display settings and update widget geometry / styles."""
         clock_color = '#FFFF00'
+        next_color = '#888888'
         try:
             s = Registry().get('settings')
             self._text_mode = s.value('core/stage text mode')
@@ -257,20 +258,20 @@ class StageDisplayWindow(QtWidgets.QWidget):
             self._next_font_px = s.value('core/stage next font size')
             self._show_verse_numbers = s.value('core/stage verse numbers')
             clock_color = s.value('core/stage clock color')
+            next_color = s.value('core/stage next color')
         except Exception:
             pass
         # Apply clock color and size
         self._clock_label.setStyleSheet(
             f'color: {clock_color}; font-size: {self._clock_px}px; font-weight: bold;'
         )
-        # Apply next-slide font size and cap height to avoid overflow
+        # Cap next font so it never exceeds half the footer height —
+        # the next-slide preview is a hint, not a headline.
+        effective_next_px = min(self._next_font_px, max(10, self._next_h // 2))
         self._next_label.setStyleSheet(
-            f'color: #888888; font-size: {self._next_font_px}px;'
+            f'color: {next_color}; font-size: {effective_next_px}px;'
         )
-        clock_h = self._clock_px + 6
-        next_label_max_h = max(self._next_font_px + 4, self._next_h - clock_h - 4)
-        self._next_label.setMaximumHeight(next_label_max_h)
-        # Update footer height (no header to update)
+        # Footer height = next slide area setting; clock and next text share the row
         self._footer.setFixedHeight(self._next_h)
         self._apply_font()
         # Re-render content to reflect any settings changes (e.g., next slide count/display mode)

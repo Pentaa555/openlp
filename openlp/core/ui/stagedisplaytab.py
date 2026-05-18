@@ -47,17 +47,22 @@ class _StagePreviewWidget(QtWidgets.QWidget):
         self._next_h = 50
         self._next_font_px = 20
         self._clock_color = '#FFFF00'
+        self._next_color = '#888888'
         self._next_count = 1
         self._next_display = 'first_line'
         self._preview_width = 480
         self._aspect_ratio = 16 / 9
+        self._screen_w = 1280
+        self._screen_h = 720
         self._apply_aspect_ratio_from_primary_screen()
 
     def _apply_aspect_ratio_from_primary_screen(self):
         screen = QtWidgets.QApplication.primaryScreen()
         if screen:
             geom = screen.geometry()
-            if geom.height() > 0:
+            if geom.width() > 0 and geom.height() > 0:
+                self._screen_w = geom.width()
+                self._screen_h = geom.height()
                 self._aspect_ratio = geom.width() / geom.height()
         self._apply_fixed_size()
 
@@ -66,22 +71,25 @@ class _StagePreviewWidget(QtWidgets.QWidget):
         height = max(120, int(round(width / self._aspect_ratio)))
         self.setFixedSize(width, height)
 
-    def set_screen_aspect_ratio(self, ratio: float):
-        """Update preview aspect ratio (call when target screen selection changes)."""
-        if ratio and ratio > 0:
-            self._aspect_ratio = ratio
+    def set_screen_resolution(self, w: int, h: int):
+        """Update preview to match the target screen's actual pixel dimensions."""
+        if w > 0 and h > 0:
+            self._screen_w = w
+            self._screen_h = h
+            self._aspect_ratio = w / h
             self._apply_fixed_size()
             self.update()
 
     def set_values(self, text_mode: str, text_size: int, clock_px: int, next_h: int,
                    clock_color: str = '#FFFF00', next_count: int = 1, next_display: str = 'first_line',
-                   next_font_px: int = 20):
+                   next_font_px: int = 20, next_color: str = '#888888'):
         self._text_mode = text_mode
         self._text_size = text_size
         self._clock_px = clock_px
         self._next_h = next_h
         self._next_font_px = next_font_px
         self._clock_color = clock_color
+        self._next_color = next_color
         self._next_count = next_count
         self._next_display = next_display
         self.update()
@@ -91,18 +99,12 @@ class _StagePreviewWidget(QtWidgets.QWidget):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
 
-        REF_W, REF_H = 700, 394
-        sx = w / REF_W
-        sy = h / REF_H
+        sy = h / self._screen_h
 
-        p.fillRect(0, 0, w, h, QtGui.QColor('#111111'))
-
-        # Header removed — clock moved to footer
-        header_h = 0
+        p.fillRect(0, 0, w, h, QtGui.QColor('#000000'))
 
         # --- Footer (height calculation) -------------------------------------
-        real_footer_h = self._next_h + 10
-        footer_h = max(18, int(real_footer_h * sy))
+        footer_h = max(18, int(self._next_h * sy))
         sep_y = h - footer_h - 1
 
         # --- Main text area --------------------------------------------------
@@ -134,57 +136,55 @@ class _StagePreviewWidget(QtWidgets.QWidget):
         p.setPen(QtGui.QColor('#333333'))
         p.drawLine(0, sep_y, w, sep_y)
 
-        # --- Footer: next slides (1-3) + clock at bottom-right ---------
-        next_lbl_font = QtGui.QFont()
-        next_lbl_font.setPixelSize(max(6, int(10 * sy)))
-        next_lbl_font.setBold(True)
+        # --- Footer: next slide (left) + clock (right) on the same row --------
+        footer_rect = QtCore.QRect(0, sep_y + 2, w, footer_h - 2)
 
-        next_txt_font = QtGui.QFont()
-        next_txt_font.setPixelSize(max(6, int(self._next_font_px * sy)))
-
-        next_count = self._next_count
-        y_pos = sep_y + 3
-
-        for i in range(next_count):
-            if i == 0:
-                label = 'NEXT'
-            else:
-                label = f'NEXT+{i}'
-
-            p.setFont(next_lbl_font)
-            p.setPen(QtGui.QColor('#555555'))
-            p.drawText(
-                QtCore.QRect(4, y_pos, 50, 16),
-                int(QtCore.Qt.AlignmentFlag.AlignLeft) | int(QtCore.Qt.AlignmentFlag.AlignVCenter),
-                label,
-            )
-
-            p.setFont(next_txt_font)
-            p.setPen(QtGui.QColor('#888888'))
-            text = _PREVIEW_SAMPLE_NEXT
-            if self._next_display == 'first_line':
-                text = text.split('\n')[0]
-                if len(text) > 60:
-                    text = text[:57] + '…'
-
-            p.drawText(
-                QtCore.QRect(60, y_pos, w - 120, 16),
-                int(QtCore.Qt.AlignmentFlag.AlignLeft) | int(QtCore.Qt.AlignmentFlag.AlignVCenter),
-                text,
-            )
-            y_pos += 18
-
-        # Draw clock at bottom-right
+        # Measure clock width first so we can allocate remaining space to NEXT text
         clock_font = QtGui.QFont()
         clock_font.setPixelSize(max(8, int(self._clock_px * sy)))
         clock_font.setBold(True)
+        clock_metrics = QtGui.QFontMetrics(clock_font)
+        clock_text = '14:10:35'
+        clock_w = clock_metrics.horizontalAdvance(clock_text) + 8
+
+        # Draw clock on the right side, vertically centered
         p.setFont(clock_font)
         p.setPen(QtGui.QColor(self._clock_color))
+        clock_rect = QtCore.QRect(w - clock_w - 4, sep_y + 2, clock_w, footer_h - 2)
         p.drawText(
-            QtCore.QRect(0, sep_y, w - 6, footer_h),
-            int(QtCore.Qt.AlignmentFlag.AlignRight) | int(QtCore.Qt.AlignmentFlag.AlignBottom),
-            '14:10:35',
+            clock_rect,
+            int(QtCore.Qt.AlignmentFlag.AlignRight) | int(QtCore.Qt.AlignmentFlag.AlignVCenter),
+            clock_text,
         )
+
+        # Draw next slide text on the left side — same format as actual display.
+        # Apply the same half-footer cap that _apply_settings uses so preview matches.
+        capped_next_px = min(self._next_font_px, max(10, self._next_h // 2))
+        effective_next_px = max(6, int(capped_next_px * sy))
+        next_font = QtGui.QFont()
+        next_font.setPixelSize(effective_next_px)
+
+        left_w = w - clock_w - 12
+        next_count = self._next_count
+        row_h = max(effective_next_px + 4, footer_h // max(next_count, 1))
+        y_pos = sep_y + 4  # 4 px top margin, same as actual ftr.setContentsMargins(0,4,0,0)
+
+        sample_text = _PREVIEW_SAMPLE_NEXT
+        if self._next_display == 'first_line':
+            sample_text = sample_text.split('\n')[0]
+            if len(sample_text) > 60:
+                sample_text = sample_text[:57] + '…'
+
+        p.setFont(next_font)
+        p.setPen(QtGui.QColor(self._next_color))
+        for i in range(next_count):
+            prefix = 'NEXT' if i == 0 else f'NEXT+{i}'
+            p.drawText(
+                QtCore.QRect(4, y_pos, left_w, row_h),
+                int(QtCore.Qt.AlignmentFlag.AlignLeft) | int(QtCore.Qt.AlignmentFlag.AlignVCenter),
+                f'{prefix} ▸ {sample_text}',
+            )
+            y_pos += row_h
         p.end()
 
 
@@ -288,6 +288,12 @@ class StageDisplayTab(SettingsTab):
         self.stage_next_font_size_spin.setSuffix(' px')
         stage_layout.addRow(self._lbl_next_font_size, self.stage_next_font_size_spin)
 
+        self._lbl_next_color = QtWidgets.QLabel(self.stage_group_box)
+        self.stage_next_color_button = QtWidgets.QPushButton(self.stage_group_box)
+        self.stage_next_color_button.setObjectName('stage_next_color_button')
+        self.stage_next_color_button.setFixedWidth(80)
+        stage_layout.addRow(self._lbl_next_color, self.stage_next_color_button)
+
         self.stage_verse_numbers_checkbox = QtWidgets.QCheckBox(self.stage_group_box)
         stage_layout.addRow(self.stage_verse_numbers_checkbox)
 
@@ -300,6 +306,7 @@ class StageDisplayTab(SettingsTab):
         self.stage_next_height_spin.valueChanged.connect(self._update_stage_preview)
         self.stage_next_font_size_spin.valueChanged.connect(self._update_stage_preview)
         self.stage_clock_color_button.clicked.connect(self._on_clock_color_clicked)
+        self.stage_next_color_button.clicked.connect(self._on_next_color_clicked)
         self.stage_next_count_combo.currentTextChanged.connect(self._update_stage_preview)
         self.stage_next_display_combo.currentTextChanged.connect(self._update_stage_preview)
 
@@ -339,6 +346,7 @@ class StageDisplayTab(SettingsTab):
             translate('OpenLP.StageDisplayTab', 'Height of the next-slide preview area')
         )
         self._lbl_next_font_size.setText(translate('OpenLP.StageDisplayTab', 'Next slide font:'))
+        self._lbl_next_color.setText(translate('OpenLP.StageDisplayTab', 'Next slide color:'))
         self.stage_next_font_size_spin.setToolTip(
             translate('OpenLP.StageDisplayTab', 'Font size for the next-slide text')
         )
@@ -390,8 +398,8 @@ class StageDisplayTab(SettingsTab):
         if target_screen is None:
             return
         geom = target_screen.geometry()
-        if geom.height() > 0:
-            self.stage_preview.set_screen_aspect_ratio(geom.width() / geom.height())
+        if geom.width() > 0 and geom.height() > 0:
+            self.stage_preview.set_screen_resolution(geom.width(), geom.height())
 
     def _on_text_mode_changed(self, auto_checked: bool):
         self.stage_text_size_spin.setEnabled(not auto_checked)
@@ -418,11 +426,29 @@ class StageDisplayTab(SettingsTab):
         pixmap.fill(color)
         self.stage_clock_color_button.setIcon(QtGui.QIcon(pixmap))
 
+    def _on_next_color_clicked(self):
+        current_color = QtGui.QColor(self.settings.value('core/stage next color'))
+        color = QtWidgets.QColorDialog.getColor(
+            current_color, self, translate('OpenLP.StageDisplayTab', 'Choose next slide text color')
+        )
+        if color.isValid():
+            self.settings.setValue('core/stage next color', color.name())
+            self._update_next_color_button()
+            self._update_stage_preview()
+
+    def _update_next_color_button(self):
+        color_hex = self.settings.value('core/stage next color')
+        color = QtGui.QColor(color_hex)
+        pixmap = QtGui.QPixmap(64, 20)
+        pixmap.fill(color)
+        self.stage_next_color_button.setIcon(QtGui.QIcon(pixmap))
+
     def _update_stage_preview(self, *_args):
         """Refresh the preview when settings change."""
         try:
             mode = 'auto' if self.stage_text_auto_radio.isChecked() else 'fixed'
             clock_color = self.settings.value('core/stage clock color')
+            next_color = self.settings.value('core/stage next color')
             next_count = int(self.stage_next_count_combo.currentText())
             display_text = self.stage_next_display_combo.currentText()
             next_display = 'first_line' if display_text == 'First line only' else 'full_text'
@@ -435,6 +461,7 @@ class StageDisplayTab(SettingsTab):
                 next_count=next_count,
                 next_display=next_display,
                 next_font_px=self.stage_next_font_size_spin.value(),
+                next_color=next_color,
             )
         except Exception:
             pass
@@ -459,6 +486,7 @@ class StageDisplayTab(SettingsTab):
         self.stage_next_font_size_spin.setValue(self.settings.value('core/stage next font size'))
         self.stage_verse_numbers_checkbox.setChecked(self.settings.value('core/stage verse numbers'))
         self._update_clock_color_button()
+        self._update_next_color_button()
         next_count = self.settings.value('core/stage next count')
         self.stage_next_count_combo.setCurrentText(str(next_count))
         display_mode = self.settings.value('core/stage next display')
@@ -480,6 +508,7 @@ class StageDisplayTab(SettingsTab):
         self.settings.setValue('core/stage next height', self.stage_next_height_spin.value())
         self.settings.setValue('core/stage next font size', self.stage_next_font_size_spin.value())
         self.settings.setValue('core/stage verse numbers', self.stage_verse_numbers_checkbox.isChecked())
+        # next color is saved immediately on pick; nothing extra needed here
         self.settings.setValue('core/stage next count', int(self.stage_next_count_combo.currentText()))
         display_text = self.stage_next_display_combo.currentText()
         next_display = 'first_line' if display_text == 'First line only' else 'full_text'
