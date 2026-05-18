@@ -218,7 +218,11 @@ class StageDisplayWindow(QtWidgets.QWidget):
     # ------------------------------------------------------------------
 
     def _fit_font(self, text: str, rect: QtCore.QRect) -> QtGui.QFont:
-        """Return the largest QFont (pixel size) that fits text in rect."""
+        """Return the largest QFont (pixel size) that fits text in rect.
+
+        Uses QTextDocument for measurement — the same engine QLabel uses to
+        word-wrap and render — so the size is always accurate.
+        """
         if not text or rect.width() <= 0 or rect.height() <= 0:
             return QtGui.QFont()
         font = QtGui.QFont()
@@ -227,12 +231,16 @@ class StageDisplayWindow(QtWidgets.QWidget):
             font.setPixelSize(max(12, self._text_size))
             return font
         max_px = max(14, int(min(rect.height(), rect.width() // 2)))
-        flags = int(QtCore.Qt.TextFlag.TextWordWrap) | int(QtCore.Qt.AlignmentFlag.AlignCenter)
+        doc = QtGui.QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setPlainText(text)
+        doc.setTextWidth(rect.width())
         lo, hi = 14, max_px
         while lo < hi:
             mid = (lo + hi + 1) // 2
             font.setPixelSize(mid)
-            if QtGui.QFontMetrics(font).boundingRect(rect, flags, text).height() <= rect.height():
+            doc.setDefaultFont(font)
+            if doc.size().height() <= rect.height():
                 lo = mid
             else:
                 hi = mid - 1
@@ -267,7 +275,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         )
         # Cap next font so it never exceeds half the footer height —
         # the next-slide preview is a hint, not a headline.
-        effective_next_px = min(self._next_font_px, max(10, self._next_h // 2))
+        effective_next_px = min(self._next_font_px, max(10, self._next_h // 3))
         self._next_label.setStyleSheet(
             f'color: {next_color}; font-size: {effective_next_px}px;'
         )

@@ -99,34 +99,44 @@ class _StagePreviewWidget(QtWidgets.QWidget):
         p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
 
+        sx = w / self._screen_w
         sy = h / self._screen_h
 
         p.fillRect(0, 0, w, h, QtGui.QColor('#000000'))
 
         # --- Footer (height calculation) -------------------------------------
         footer_h = max(18, int(self._next_h * sy))
-        sep_y = h - footer_h - 1
+        # Account for root.setSpacing(4): two 4 px gaps between label/sep and sep/footer
+        spacing = max(2, int(4 * sy))
+        sep_y = h - footer_h - 1 - 2 * spacing
 
         # --- Main text area --------------------------------------------------
         main_top = 6  # Small top margin, no header
         main_h = sep_y - main_top
         if main_h > 0:
             text = _PREVIEW_SAMPLE_CURRENT
-            text_rect = QtCore.QRect(8, main_top, w - 16, main_h)
+            margin = max(4, int(16 * sx))
+            text_rect = QtCore.QRect(margin, main_top, w - 2 * margin, main_h)
             font = QtGui.QFont()
             font.setBold(True)
             flags = int(QtCore.Qt.TextFlag.TextWordWrap) | int(QtCore.Qt.AlignmentFlag.AlignCenter)
             if self._text_mode == 'fixed':
                 chosen_px = max(8, min(int(self._text_size * sy), main_h))
             else:
-                max_px = max(8, int(min(main_h, (w - 16) // 2)))
-                chosen_px = 8
-                for px in range(max_px, 8, -1):
-                    font.setPixelSize(px)
-                    br = QtGui.QFontMetrics(font).boundingRect(text_rect, flags, text)
-                    if br.height() <= main_h:
-                        chosen_px = px
-                        break
+                doc = QtGui.QTextDocument()
+                doc.setDocumentMargin(0)
+                doc.setPlainText(text)
+                doc.setTextWidth(text_rect.width())
+                lo_px, hi_px = 14, max(14, int(min(main_h, text_rect.width() // 2)))
+                while lo_px < hi_px:
+                    mid = (lo_px + hi_px + 1) // 2
+                    font.setPixelSize(mid)
+                    doc.setDefaultFont(font)
+                    if doc.size().height() <= main_h:
+                        lo_px = mid
+                    else:
+                        hi_px = mid - 1
+                chosen_px = lo_px
             font.setPixelSize(chosen_px)
             p.setFont(font)
             p.setPen(QtGui.QColor('#ffffff'))
@@ -159,7 +169,7 @@ class _StagePreviewWidget(QtWidgets.QWidget):
 
         # Draw next slide text on the left side — same format as actual display.
         # Apply the same half-footer cap that _apply_settings uses so preview matches.
-        capped_next_px = min(self._next_font_px, max(10, self._next_h // 2))
+        capped_next_px = min(self._next_font_px, max(10, self._next_h // 3))
         effective_next_px = max(6, int(capped_next_px * sy))
         next_font = QtGui.QFont()
         next_font.setPixelSize(effective_next_px)
@@ -172,8 +182,8 @@ class _StagePreviewWidget(QtWidgets.QWidget):
         sample_text = _PREVIEW_SAMPLE_NEXT
         if self._next_display == 'first_line':
             sample_text = sample_text.split('\n')[0]
-            if len(sample_text) > 60:
-                sample_text = sample_text[:57] + '…'
+            if len(sample_text) > 80:
+                sample_text = sample_text[:77] + '…'
 
         p.setFont(next_font)
         p.setPen(QtGui.QColor(self._next_color))
