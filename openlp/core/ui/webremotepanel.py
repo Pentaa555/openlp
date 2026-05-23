@@ -57,10 +57,10 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         self._resize_timer.setSingleShot(True)
         self._resize_timer.setInterval(150)
         self._resize_timer.timeout.connect(self._scale_qr)
+        # Started only while a background generation is in flight
         self._qr_poll_timer = QtCore.QTimer(self)
         self._qr_poll_timer.setInterval(200)
         self._qr_poll_timer.timeout.connect(self._poll_qr_queue)
-        self._qr_poll_timer.start()
         self.update_display()
 
     def _setup_ui(self):
@@ -84,6 +84,12 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         layout.addWidget(self.status_label)
         self.status_label.hide()
 
+        self.refresh_button = QtWidgets.QPushButton(
+            translate('OpenLP.WebRemotePanel', 'Refresh'), self
+        )
+        self.refresh_button.clicked.connect(lambda: self._force_refresh())
+        layout.addWidget(self.refresh_button, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+
     def get_ip_address(self, ip_address):
         """Resolve 0.0.0.0 to the first real network interface IP."""
         if ip_address == ZERO_URL:
@@ -95,14 +101,15 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
     @staticmethod
     def _generate_qr_data(url):
         """Return SVG bytes for url. Pure Python — safe to call from a background thread."""
-        qr = qrcode.QRCode(box_size=4)
+        qr = qrcode.QRCode(box_size=10)
         qr.add_data(url)
         img = qr.make_image(image_factory=SvgPathFillImage)
         return img.to_string()
 
     def _generate_qr_async(self, url):
-        """Start background QR generation. No-op if this URL is already pending."""
+        """Start background QR generation and begin polling for the result."""
         self._pending_url = url
+        self._qr_poll_timer.start()
         threading.Thread(target=self._qr_thread, args=(url,), daemon=True).start()
 
     def _qr_thread(self, url):
@@ -111,11 +118,12 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         self._qr_queue.put((data, url))
 
     def _poll_qr_queue(self):
-        """GUI thread: pick up any completed QR result and display it."""
+        """GUI thread: pick up a completed QR result and stop polling."""
         try:
             data, url = self._qr_queue.get_nowait()
         except queue.Empty:
             return
+        self._qr_poll_timer.stop()
         self._on_qr_ready(data, url)
 
     def _on_qr_ready(self, data, url):
@@ -140,6 +148,17 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
             QtCore.Qt.TransformationMode.FastTransformation
         )
         self.qr_label.setPixmap(scaled)
+
+    def _force_refresh(self):
+        """Clear cached URL state and regenerate the QR code."""
+        self._last_url = None
+        self._pending_url = None
+        while not self._qr_queue.empty():
+            try:
+                self._qr_queue.get_nowait()
+            except queue.Empty:
+                break
+        self.update_display()
 
     def update_display(self):
         """Refresh URL label, QR code, and status based on current server state."""

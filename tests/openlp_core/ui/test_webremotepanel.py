@@ -97,7 +97,7 @@ def test_get_ip_address_passthrough(web_remote_panel: WebRemotePanel):
 
 def test_on_qr_ready_updates_pixmap(web_remote_panel: WebRemotePanel):
     """_on_qr_ready converts SVG bytes to a pixmap and triggers scaling."""
-    qr = qrcode.QRCode(box_size=4)
+    qr = qrcode.QRCode(box_size=10)
     qr.add_data('http://example.com/')
     data = qr.make_image(image_factory=SvgPathFillImage).to_string()
     web_remote_panel._pending_url = 'http://example.com/'
@@ -120,9 +120,9 @@ def test_on_qr_ready_ignores_stale_result(web_remote_panel: WebRemotePanel):
     mock_scale.assert_not_called()
 
 
-def test_poll_qr_queue_delivers_result(web_remote_panel: WebRemotePanel):
-    """_poll_qr_queue picks up a completed QR result from the queue and delivers it."""
-    qr = qrcode.QRCode(box_size=4)
+def test_poll_qr_queue_delivers_result_and_stops_timer(web_remote_panel: WebRemotePanel):
+    """_poll_qr_queue picks up a completed QR result, delivers it, and stops the poll timer."""
+    qr = qrcode.QRCode(box_size=10)
     qr.add_data('http://example.com/')
     data = qr.make_image(image_factory=SvgPathFillImage).to_string()
     web_remote_panel._pending_url = 'http://example.com/'
@@ -133,6 +133,7 @@ def test_poll_qr_queue_delivers_result(web_remote_panel: WebRemotePanel):
 
     assert web_remote_panel._qr_pixmap is not None
     assert web_remote_panel._last_url == 'http://example.com/'
+    web_remote_panel._qr_poll_timer.stop.assert_called_once()
 
 
 def test_poll_qr_queue_noop_when_empty(web_remote_panel: WebRemotePanel):
@@ -163,6 +164,21 @@ def test_scale_qr_noop_when_no_pixmap(web_remote_panel: WebRemotePanel):
     """_scale_qr does nothing when _qr_pixmap is None."""
     web_remote_panel._qr_pixmap = None
     web_remote_panel._scale_qr()  # Should not raise
+
+
+def test_force_refresh_clears_cache_and_calls_update_display(web_remote_panel: WebRemotePanel):
+    """_force_refresh clears URL caches, drains the queue, and triggers update_display."""
+    web_remote_panel._last_url = 'http://192.168.1.100:4316/'
+    web_remote_panel._pending_url = 'http://192.168.1.100:4316/'
+    web_remote_panel._qr_queue.put((b'stale', 'http://192.168.1.100:4316/'))
+
+    with patch.object(web_remote_panel, 'update_display') as mock_update:
+        web_remote_panel._force_refresh()
+
+    assert web_remote_panel._last_url is None
+    assert web_remote_panel._pending_url is None
+    assert web_remote_panel._qr_queue.empty()
+    mock_update.assert_called_once()
 
 
 def test_update_display_server_running_skips_qr_generation_for_same_url(web_remote_panel: WebRemotePanel):
