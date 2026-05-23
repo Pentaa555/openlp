@@ -1153,7 +1153,7 @@ requires-dist = [
     { name = "pytest-qt", marker = "extra == 'test'" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "qdarkstyle", marker = "extra == 'darkstyle'" },
-    { name = "qrcode" },
+    { name = "qrcode", extras = ["svg"] },
     { name = "qtawesome" },
     { name = "requests" },
     { name = "sqlalchemy", specifier = ">=1.4" },

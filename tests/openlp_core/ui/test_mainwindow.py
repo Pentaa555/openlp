@@ -105,6 +105,7 @@ def main_window_reduced(settings, state):
             patch('openlp.core.ui.mainwindow.ServiceManager'), \
             patch('openlp.core.ui.mainwindow.ThemeManager'), \
             patch('openlp.core.ui.mainwindow.ProjectorManager'), \
+            patch('openlp.core.ui.mainwindow.WebRemotePanel'), \
             patch('openlp.core.ui.mainwindow.HttpServer'), \
             patch('openlp.core.ui.mainwindow.WebSocketServer'), \
             patch('openlp.core.ui.mainwindow.PluginForm'), \
@@ -364,8 +365,8 @@ def test_mainwindow_configuration(main_window):
 
     # THEN: the following registry functions should have been registered
     expected_service_list = ['settings', 'settings_thread', 'application', 'main_window', 'settings_form',
-                             'service_manager', 'theme_manager', 'projector_manager', 'http_server',
-                             'authentication_token', 'web_socket_server']
+                             'service_manager', 'theme_manager', 'projector_manager', 'web_remote_panel',
+                             'http_server', 'authentication_token', 'web_socket_server']
     expected_functions_list = ['bootstrap_post_set_up', 'bootstrap_initialise', 'bootstrap_completion',
                                'config_screen_changed', 'theme_change_global']
     assert list(Registry().service_list.keys()) == expected_service_list, \
@@ -598,6 +599,8 @@ def test_set_lock_panel_unlocked(main_window_reduced):
     main_window_reduced.service_manager_dock.setFeatures.assert_called_with(all_dock_features)
     main_window_reduced.media_manager_dock.setFeatures.assert_called_with(all_dock_features)
     main_window_reduced.projector_manager_dock.setFeatures.assert_called_with(all_dock_features)
+    main_window_reduced.web_remote_dock.setFeatures.assert_called_with(all_dock_features)
+    main_window_reduced.view_web_remote_item.setEnabled.assert_called_with(True)
 
 
 @patch('openlp.core.ui.mainwindow.MainWindow.open_cmd_line_files')
@@ -1010,3 +1013,56 @@ def test_wait_for_threads_runtime_error(MockApp, main_window_reduced):
     assert mocked_http_thread.isRunning.call_count == 1, 'isRunning() should have been called once'
     mocked_http_thread.wait.assert_not_called()
     mocked_http_thread.terminate.assert_not_called()
+
+
+def test_toggle_web_remote_from_menu_item(main_window_reduced):
+    """Toggling via the View menu item flips dock visibility and saves the setting."""
+    # GIVEN the dock is currently not visible, but becomes visible after setVisible(True)
+    visible_state = [False]
+
+    def set_visible(val):
+        visible_state[0] = val
+
+    main_window_reduced.web_remote_dock.setVisible.side_effect = set_visible
+    main_window_reduced.web_remote_dock.isVisible.side_effect = lambda: visible_state[0]
+    main_window_reduced.web_remote_dock.reset_mock()
+    main_window_reduced.view_web_remote_item.reset_mock()
+
+    # WHEN toggle_web_remote is called with the menu item as sender
+    with patch.object(main_window_reduced, 'sender', return_value=main_window_reduced.view_web_remote_item):
+        main_window_reduced.toggle_web_remote()
+
+    # THEN the dock was made visible
+    main_window_reduced.web_remote_dock.setVisible.assert_called_with(True)
+    # AND the menu item and setting reflect the new state
+    main_window_reduced.view_web_remote_item.setChecked.assert_called_with(True)
+    assert main_window_reduced.settings.value('user interface/show web remote') is True
+
+
+def test_toggle_web_remote_from_dock_close(main_window_reduced):
+    """Closing the dock directly syncs the menu item without calling setVisible."""
+    # GIVEN the dock was closed (isVisible returns False)
+    main_window_reduced.web_remote_dock.isVisible.return_value = False
+    main_window_reduced.web_remote_dock.setVisible.reset_mock()
+
+    # WHEN toggle_web_remote is called with the dock as sender (visibilityChanged signal)
+    with patch.object(main_window_reduced, 'sender', return_value=main_window_reduced.web_remote_dock):
+        main_window_reduced.toggle_web_remote()
+
+    # THEN setVisible is NOT called (dock already changed its own state)
+    main_window_reduced.web_remote_dock.setVisible.assert_not_called()
+    # AND the menu item checked state is synced
+    main_window_reduced.view_web_remote_item.setChecked.assert_called_with(False)
+
+
+def test_set_lock_panel_locks_web_remote_dock(main_window_reduced):
+    """set_lock_panel(True) disables features on web_remote_dock and its menu item."""
+    # WHEN panels are locked
+    main_window_reduced.set_lock_panel(True)
+
+    # THEN web_remote_dock features are disabled
+    from PySide6 import QtWidgets
+    main_window_reduced.web_remote_dock.setFeatures.assert_called_with(
+        QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures
+    )
+    main_window_reduced.view_web_remote_item.setEnabled.assert_called_with(False)

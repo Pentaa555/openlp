@@ -78,7 +78,7 @@ dependencies = [
     "PySide6; platform_system == 'Linux'",
     "Pyro5; platform_system == 'Darwin'",
     "pywin32; platform_system == 'Windows'",
-    "qrcode",
+    "qrcode[svg]",
     "QtAwesome",
     "requests",
     "SQLAlchemy >= 1.4",

@@ -384,6 +384,7 @@ class Settings(QtCore.QSettings):
         'core/stage text size': 48,
         'core/stage clock size': 20,
         'core/stage clock color': '#FFFF00',  # Yellow — user sets via color picker
+        'core/stage next color': '#888888',  # Gray — user sets via color picker
         'core/stage next count': 1,  # 1, 2, or 3 next slides to display
         'core/stage next display': 'first_line',  # 'first_line' or 'full_text'
         'core/stage screens': [],  # List of screen indices; empty = windowed mode
@@ -514,6 +515,7 @@ class Settings(QtCore.QSettings):
         'user interface/show projectors': True,
         'user interface/show service': True,
         'user interface/show themes': True,
+        'user interface/show web remote': False,
         'projector/show after wizard': False,
         'projector/db type': 'sqlite',
         'projector/db username': '',
@@ -793,6 +795,7 @@ class Settings(QtCore.QSettings):
             'shortcuts/toolsAddToolItem': [],
             'shortcuts/updateThemeImages': [],
             'shortcuts/up': [QtGui.QKeySequence(QtCore.Qt.Key.Key_Up)],
+            'shortcuts/viewWebRemoteItem': [],
             'shortcuts/viewProjectorManagerItem': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F6)],
             'shortcuts/viewThemeManagerItem': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F10)],
             'shortcuts/viewMediaManagerItem': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F8)],

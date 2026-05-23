@@ -128,6 +128,8 @@ class OpenLP(QtCore.QObject, LogMixin):
         Registry().toggle_suppressing()
         loader()
         Registry().toggle_suppressing()
+        # Keep splash alive — loader() blocks the event loop for a noticeable time
+        QtWidgets.QApplication.processEvents()
         # Set the darkmode based on theme
         set_default_theme(app)
         self.main_window = MainWindow()
@@ -136,8 +138,12 @@ class OpenLP(QtCore.QObject, LogMixin):
         application_stylesheet = get_application_stylesheet()
         if application_stylesheet:
             self.main_window.setStyleSheet(application_stylesheet)
+        # Keep splash alive — MainWindow() creation is the heaviest single step
+        QtWidgets.QApplication.processEvents()
         Registry().execute('bootstrap_initialise')
         State().flush_preconditions()
+        # Keep splash alive — plugin scan can take time on slower machines
+        QtWidgets.QApplication.processEvents()
         Registry().execute('bootstrap_post_set_up')
         self.main_window.show()
         if can_show_splash:

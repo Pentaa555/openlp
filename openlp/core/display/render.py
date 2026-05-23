@@ -881,8 +881,7 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
         self.setVisible(True)
         QtWidgets.QApplication.instance().processEvents()
         wait_for(lambda: False, timeout=1)
-        pixmap = QtGui.QPixmap(self.webview.size())
-        self.webview.render(pixmap)
+        pixmap = self.grab()
         self.setVisible(False)
         if fname:
             ext = os.path.splitext(fname)[-1][1:]
