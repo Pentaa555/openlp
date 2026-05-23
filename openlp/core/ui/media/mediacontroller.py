@@ -410,7 +410,7 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         controller.media_play_item.is_playing = MediaState.Playing
         if not controller.media_play_item.is_background:
             display = self._define_display(controller)
-            if controller.is_live:
+            if controller.is_live and display:
                 controller.set_hide_mode(None)
                 display.hide_display(HideMode.Screen)
             controller._set_theme(controller.service_item)
@@ -705,7 +705,8 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         controller.media_player.set_visible(visible)
         if controller.is_live and visible:
             display = self._define_display(controller)
-            display.raise_()
+            if display:
+                display.raise_()
 
     def media_blank(self, msg: list):
         """
@@ -755,7 +756,8 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
             self._media_set_visibility(self.live_controller, True)
             if not self.live_controller.media_play_item.is_background:
                 display = self._define_display(self.live_controller)
-                display.hide_display(HideMode.Screen)
+                if display:
+                    display.hide_display(HideMode.Screen)
 
     def finalise(self):
         """
