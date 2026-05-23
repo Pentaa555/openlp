@@ -55,3 +55,9 @@ openlp-test-projectordb.sqlite
 .DS_Store
 OpenLP.spec
 **/.version
+.venv_local/
+CLAUDE.md
+.superpowers/
+docs/specs/
+docs/plans/
+docs/superpowers/
