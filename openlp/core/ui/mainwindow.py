@@ -60,6 +60,7 @@ from openlp.core.ui.settingsform import SettingsForm
 from openlp.core.ui.shortcutlistform import ShortcutListForm
 from openlp.core.ui.style import PROGRESSBAR_STYLE, get_library_stylesheet
 from openlp.core.ui.thememanager import ThemeManager
+from openlp.core.ui.webremotepanel import WebRemotePanel
 from openlp.core.version import get_version
 from openlp.core.widgets.dialogs import FileDialog
 from openlp.core.widgets.docks import MediaDockManager, OpenLPDockWidget
@@ -168,6 +169,15 @@ class Ui_MainWindow(object):
         self.projector_manager_dock.setWidget(self.projector_manager_contents)
         self.projector_manager_dock.setVisible(False)
         main_window.addDockWidget(QtCore.Qt.DockWidgetArea.RightDockWidgetArea, self.projector_manager_dock)
+        # Create the web remote panel
+        self.web_remote_dock = OpenLPDockWidget(parent=main_window,
+                                                name='web_remote_dock',
+                                                icon=UiIcons().remote)
+        self.web_remote_contents = WebRemotePanel(self.web_remote_dock)
+        self.web_remote_contents.setObjectName('web_remote_contents')
+        self.web_remote_dock.setWidget(self.web_remote_contents)
+        self.web_remote_dock.setVisible(False)
+        main_window.addDockWidget(QtCore.Qt.DockWidgetArea.RightDockWidgetArea, self.web_remote_dock)
         # Create the menu items
         action_list = ActionList.get_instance()
         action_list.add_category(UiStrings().File, CategoryOrder.standard_menu)
@@ -210,6 +220,12 @@ class Ui_MainWindow(object):
                                                          can_shortcuts=True,
                                                          category=UiStrings().View,
                                                          triggers=self.toggle_projector_manager)
+        self.view_web_remote_item = create_action(main_window, 'viewWebRemoteItem',
+                                                  icon=UiIcons().remote,
+                                                  checked=self.web_remote_dock.isVisible(),
+                                                  can_shortcuts=True,
+                                                  category=UiStrings().View,
+                                                  triggers=self.toggle_web_remote)
         self.view_media_manager_item = create_action(main_window, 'viewMediaManagerItem',
                                                      icon=UiIcons().box,
                                                      checked=self.media_manager_dock.isVisible(),
@@ -322,7 +338,8 @@ class Ui_MainWindow(object):
                     self.print_service_order_item, self.file_exit_item))
         add_actions(self.view_mode_menu, (self.mode_default_item, self.mode_setup_item, self.mode_live_item))
         add_actions(self.view_menu, (self.view_mode_menu.menuAction(), None, self.view_media_manager_item,
-                    self.view_projector_manager_item, self.view_service_manager_item, self.view_theme_manager_item,
+                    self.view_projector_manager_item, self.view_web_remote_item,
+                    self.view_service_manager_item, self.view_theme_manager_item,
                     None, self.view_preview_panel, self.view_live_panel, None, self.lock_panel))
         # i18n add Language Actions
         add_actions(self.settings_language_menu, (self.auto_language_item, None))
@@ -374,6 +391,7 @@ class Ui_MainWindow(object):
         self.service_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Service'))
         self.theme_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Themes'))
         self.projector_manager_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Projector Controller'))
+        self.web_remote_dock.setWindowTitle(translate('OpenLP.MainWindow', 'Web Remote'))
         self.file_new_item.setText(translate('OpenLP.MainWindow', '&New Service'))
         self.file_new_item.setToolTip(UiStrings().NewService)
         self.file_new_item.setStatusTip(UiStrings().CreateService)
@@ -409,6 +427,10 @@ class Ui_MainWindow(object):
         self.view_projector_manager_item.setToolTip(translate('OpenLP.MainWindow', 'Hide or show Projectors.'))
         self.view_projector_manager_item.setStatusTip(translate('OpenLP.MainWindow',
                                                                 'Toggle visibility of the Projectors.'))
+        self.view_web_remote_item.setText(translate('OpenLP.MainWindow', '&Web Remote'))
+        self.view_web_remote_item.setToolTip(translate('OpenLP.MainWindow', 'Hide or show Web Remote.'))
+        self.view_web_remote_item.setStatusTip(translate('OpenLP.MainWindow',
+                                                         'Toggle visibility of the Web Remote panel.'))
         self.view_media_manager_item.setText(translate('OpenLP.MainWindow', 'L&ibrary'))
         self.view_media_manager_item.setToolTip(translate('OpenLP.MainWindow', 'Hide or show the Library.'))
         self.view_media_manager_item.setStatusTip(translate('OpenLP.MainWindow',
@@ -501,6 +523,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         self.service_manager_dock.visibilityChanged.connect(self.toggle_service_manager)
         self.theme_manager_dock.visibilityChanged.connect(self.toggle_theme_manager)
         self.projector_manager_dock.visibilityChanged.connect(self.toggle_projector_manager)
+        self.web_remote_dock.visibilityChanged.connect(self.toggle_web_remote)
         self.import_theme_item.triggered.connect(self.theme_manager_contents.on_import_theme)
         self.export_theme_item.triggered.connect(self.theme_manager_contents.on_export_theme)
         self.web_site_item.triggered.connect(self.on_help_web_site_clicked)
@@ -676,6 +699,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
             elif view_mode == 'live':
                 self.set_view_mode(False, True, False, False, True, True)
                 self.mode_live_item.setChecked(True)
+            self.web_remote_dock.setVisible(False)
+            self.view_web_remote_item.setChecked(False)
         else:
             self.set_view_mode(
                 self.settings.value('user interface/show library'),
@@ -685,6 +710,9 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
                 self.settings.value('user interface/live panel'),
                 self.settings.value('user interface/show projectors')
             )
+            show_web_remote = self.settings.value('user interface/show web remote')
+            self.web_remote_dock.setVisible(show_web_remote)
+            self.view_web_remote_item.setChecked(show_web_remote)
 
     def first_time(self):
         """
@@ -1209,6 +1237,16 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         else:
             self.settings.setValue('projector/show after wizard', False)
 
+    def toggle_web_remote(self):
+        """
+        Toggle visibility of the web remote panel
+        """
+        if self.sender() is self.view_web_remote_item:
+            self.web_remote_dock.setVisible(not self.web_remote_dock.isVisible())
+        self.view_web_remote_item.setChecked(self.web_remote_dock.isVisible())
+        self.settings.setValue('user interface/is preset layout', False)
+        self.settings.setValue('user interface/show web remote', self.web_remote_dock.isVisible())
+
     def toggle_service_manager(self):
         """
         Toggle the visibility of the service manager
@@ -1252,11 +1290,13 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
             self.service_manager_dock.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
             self.media_manager_dock.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
             self.projector_manager_dock.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
+            self.web_remote_dock.setFeatures(QtWidgets.QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
             self.view_mode_menu.setEnabled(False)
             self.view_media_manager_item.setEnabled(False)
             self.view_service_manager_item.setEnabled(False)
             self.view_theme_manager_item.setEnabled(False)
             self.view_projector_manager_item.setEnabled(False)
+            self.view_web_remote_item.setEnabled(False)
             self.view_preview_panel.setEnabled(False)
             self.view_live_panel.setEnabled(False)
         else:
@@ -1267,11 +1307,13 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
             self.service_manager_dock.setFeatures(all_dock_features)
             self.media_manager_dock.setFeatures(all_dock_features)
             self.projector_manager_dock.setFeatures(all_dock_features)
+            self.web_remote_dock.setFeatures(all_dock_features)
             self.view_mode_menu.setEnabled(True)
             self.view_media_manager_item.setEnabled(True)
             self.view_service_manager_item.setEnabled(True)
             self.view_theme_manager_item.setEnabled(True)
             self.view_projector_manager_item.setEnabled(True)
+            self.view_web_remote_item.setEnabled(True)
             self.view_preview_panel.setEnabled(True)
             self.view_live_panel.setEnabled(True)
         self.settings.setValue('user interface/lock panel', is_locked)
