@@ -48,6 +48,10 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         self._timer.setInterval(3000)
         self._timer.timeout.connect(self.update_display)
         self._timer.start()
+        self._resize_timer = QtCore.QTimer(self)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.setInterval(150)
+        self._resize_timer.timeout.connect(self._scale_qr)
         self.update_display()
 
     def _setup_ui(self):
@@ -130,4 +134,4 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._scale_qr()
+        self._resize_timer.start()  # debounce: scale only after resize settles
