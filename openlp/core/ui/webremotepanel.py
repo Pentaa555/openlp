@@ -61,6 +61,10 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
 
         self.qr_label = QtWidgets.QLabel(self)
         self.qr_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.qr_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Ignored
+        )
         layout.addWidget(self.qr_label)
 
         self.url_label = QtWidgets.QLabel(self)
@@ -85,7 +89,7 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
 
     def _generate_qr_pixmap(self, url):
         """Generate a QR code pixmap for the given URL."""
-        qr = qrcode.QRCode(box_size=24)
+        qr = qrcode.QRCode(box_size=4)
         qr.add_data(url)
         img = qr.make_image(image_factory=SvgPathFillImage)
         return QtGui.QPixmap.fromImage(QtGui.QImage.fromData(img.to_string()))
