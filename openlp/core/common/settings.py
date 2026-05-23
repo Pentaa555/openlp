@@ -502,6 +502,7 @@ class Settings(QtCore.QSettings):
         'user interface/show projectors': True,
         'user interface/show service': True,
         'user interface/show themes': True,
+        'user interface/show web remote': False,
         'projector/show after wizard': False,
         'projector/db type': 'sqlite',
         'projector/db username': '',
