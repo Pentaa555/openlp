@@ -599,6 +599,8 @@ def test_set_lock_panel_unlocked(main_window_reduced):
     main_window_reduced.service_manager_dock.setFeatures.assert_called_with(all_dock_features)
     main_window_reduced.media_manager_dock.setFeatures.assert_called_with(all_dock_features)
     main_window_reduced.projector_manager_dock.setFeatures.assert_called_with(all_dock_features)
+    main_window_reduced.web_remote_dock.setFeatures.assert_called_with(all_dock_features)
+    main_window_reduced.view_web_remote_item.setEnabled.assert_called_with(True)
 
 
 @patch('openlp.core.ui.mainwindow.MainWindow.open_cmd_line_files')

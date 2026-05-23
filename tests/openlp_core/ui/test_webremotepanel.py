@@ -110,3 +110,29 @@ def test_scale_qr_noop_when_no_pixmap(web_remote_panel: WebRemotePanel):
     web_remote_panel._qr_pixmap = None
     # Should not raise
     web_remote_panel._scale_qr()
+
+
+def test_update_display_server_running_skips_qr_generation_for_same_url(web_remote_panel: WebRemotePanel):
+    """QR code is not regenerated on repeated calls with the same URL."""
+    mock_pixmap = MagicMock()
+    with patch('openlp.core.ui.webremotepanel.is_thread_finished', return_value=False), \
+         patch.object(web_remote_panel, '_generate_qr_pixmap', return_value=mock_pixmap) as mock_gen, \
+         patch.object(web_remote_panel, '_scale_qr'):
+        web_remote_panel.update_display()
+        web_remote_panel.update_display()
+
+    assert mock_gen.call_count == 1
+
+
+def test_update_display_server_running_regenerates_qr_when_url_changes(web_remote_panel: WebRemotePanel,
+                                                                         settings: Settings):
+    """QR code is regenerated when the URL changes between calls."""
+    mock_pixmap = MagicMock()
+    with patch('openlp.core.ui.webremotepanel.is_thread_finished', return_value=False), \
+         patch.object(web_remote_panel, '_generate_qr_pixmap', return_value=mock_pixmap) as mock_gen, \
+         patch.object(web_remote_panel, '_scale_qr'):
+        web_remote_panel.update_display()
+        settings.setValue('api/ip address', '10.0.0.99')
+        web_remote_panel.update_display()
+
+    assert mock_gen.call_count == 2
