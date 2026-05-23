@@ -91,13 +91,13 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         return QtGui.QPixmap.fromImage(QtGui.QImage.fromData(img.to_string()))
 
     def _scale_qr(self):
-        """Scale the stored QR pixmap to fit the current panel width."""
+        """Scale the stored QR pixmap to fit the current panel width, capped at 400px."""
         if self._qr_pixmap:
-            size = max(1, self.width() - 16)
+            size = min(max(1, self.width() - 16), 400)
             scaled = self._qr_pixmap.scaled(
                 size, size,
                 QtCore.Qt.AspectRatioMode.KeepAspectRatio,
-                QtCore.Qt.TransformationMode.SmoothTransformation
+                QtCore.Qt.TransformationMode.FastTransformation
             )
             self.qr_label.setPixmap(scaled)
 
