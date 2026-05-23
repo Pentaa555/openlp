@@ -20,6 +20,9 @@
 """
 The :mod:`~openlp.core.ui.webremotepanel` module contains the Web Remote dock panel widget.
 """
+import queue
+import threading
+
 import qrcode
 from qrcode.image.svg import SvgPathFillImage
 
@@ -43,6 +46,8 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         super().__init__(parent)
         self._qr_pixmap = None
         self._last_url = None
+        self._pending_url = None
+        self._qr_queue = queue.Queue()
         self._setup_ui()
         self._timer = QtCore.QTimer(self)
         self._timer.setInterval(3000)
@@ -52,6 +57,10 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
         self._resize_timer.setSingleShot(True)
         self._resize_timer.setInterval(150)
         self._resize_timer.timeout.connect(self._scale_qr)
+        self._qr_poll_timer = QtCore.QTimer(self)
+        self._qr_poll_timer.setInterval(200)
+        self._qr_poll_timer.timeout.connect(self._poll_qr_queue)
+        self._qr_poll_timer.start()
         self.update_display()
 
     def _setup_ui(self):
@@ -61,10 +70,6 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
 
         self.qr_label = QtWidgets.QLabel(self)
         self.qr_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.qr_label.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Ignored,
-            QtWidgets.QSizePolicy.Policy.Ignored
-        )
         layout.addWidget(self.qr_label)
 
         self.url_label = QtWidgets.QLabel(self)
@@ -87,23 +92,54 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
                 break
         return ip_address
 
-    def _generate_qr_pixmap(self, url):
-        """Generate a QR code pixmap for the given URL."""
+    @staticmethod
+    def _generate_qr_data(url):
+        """Return SVG bytes for url. Pure Python — safe to call from a background thread."""
         qr = qrcode.QRCode(box_size=4)
         qr.add_data(url)
         img = qr.make_image(image_factory=SvgPathFillImage)
-        return QtGui.QPixmap.fromImage(QtGui.QImage.fromData(img.to_string()))
+        return img.to_string()
+
+    def _generate_qr_async(self, url):
+        """Start background QR generation. No-op if this URL is already pending."""
+        self._pending_url = url
+        threading.Thread(target=self._qr_thread, args=(url,), daemon=True).start()
+
+    def _qr_thread(self, url):
+        """Background: generate QR SVG bytes and enqueue the result."""
+        data = self._generate_qr_data(url)
+        self._qr_queue.put((data, url))
+
+    def _poll_qr_queue(self):
+        """GUI thread: pick up any completed QR result and display it."""
+        try:
+            data, url = self._qr_queue.get_nowait()
+        except queue.Empty:
+            return
+        self._on_qr_ready(data, url)
+
+    def _on_qr_ready(self, data, url):
+        """Convert SVG bytes to a pixmap and display it."""
+        if url != self._pending_url:
+            return  # stale result from a superseded URL
+        self._qr_pixmap = QtGui.QPixmap.fromImage(QtGui.QImage.fromData(data))
+        self._last_url = url
+        self._scale_qr()
 
     def _scale_qr(self):
-        """Scale the stored QR pixmap to fit the current panel width, capped at 400px."""
-        if self._qr_pixmap:
-            size = min(max(1, self.width() - 16), 400)
-            scaled = self._qr_pixmap.scaled(
-                size, size,
-                QtCore.Qt.AspectRatioMode.KeepAspectRatio,
-                QtCore.Qt.TransformationMode.FastTransformation
-            )
-            self.qr_label.setPixmap(scaled)
+        """Scale the stored QR pixmap to fill the label's shorter dimension, capped at 400px."""
+        if not self._qr_pixmap:
+            return
+        side = min(self.qr_label.width(), self.qr_label.height())
+        if side < 1:
+            return
+        size = min(side, 400)
+        scaled = self._qr_pixmap.scaled(
+            size, size,
+            QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+            QtCore.Qt.TransformationMode.FastTransformation
+        )
+        self.qr_label.setPixmap(scaled)
 
     def update_display(self):
         """Refresh URL label, QR code, and status based on current server state."""
@@ -117,19 +153,22 @@ class WebRemotePanel(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryProperti
 
         # Check disabled first — if the user passed --no-web-server, the thread may briefly still be alive
         if server_disabled:
+            self._pending_url = None
             self._qr_pixmap = None
             self.qr_label.clear()
             self.url_label.setText(f'<span style="color: grey;">{http_url}</span>')
             self.status_label.setText(translate('OpenLP.WebRemotePanel', 'Web remote disabled'))
             self.status_label.show()
         elif server_running:
-            if http_url != self._last_url:
-                self._qr_pixmap = self._generate_qr_pixmap(http_url)
-                self._last_url = http_url
+            if http_url != self._last_url and http_url != self._pending_url:
+                self._qr_pixmap = None
+                self.qr_label.clear()
+                self._generate_qr_async(http_url)
             self._scale_qr()
             self.url_label.setText(f'<a href="{http_url}">{http_url}</a>')
             self.status_label.hide()
         else:
+            self._pending_url = None
             self._qr_pixmap = None
             self.qr_label.clear()
             self.url_label.setText(f'<span style="color: grey;">{http_url}</span>')

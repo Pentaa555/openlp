@@ -23,6 +23,9 @@ Tests for openlp.core.ui.webremotepanel
 import pytest
 from unittest.mock import MagicMock, patch
 
+import qrcode
+from qrcode.image.svg import SvgPathFillImage
+
 from openlp.core.common.registry import Registry
 from openlp.core.common.settings import Settings
 from openlp.core.ui.webremotepanel import WebRemotePanel
@@ -30,7 +33,7 @@ from openlp.core.ui.webremotepanel import WebRemotePanel
 
 @pytest.fixture()
 def web_remote_panel(registry: Registry, settings: Settings):
-    """Create a WebRemotePanel with timer and initial update_display suppressed."""
+    """Create a WebRemotePanel with timers and initial update_display suppressed."""
     settings.setValue('api/ip address', '192.168.1.100')
     settings.setValue('api/port', 4316)
     Registry().set_flag('no_web_server', False)
@@ -41,16 +44,18 @@ def web_remote_panel(registry: Registry, settings: Settings):
 
 
 def test_update_display_server_running(web_remote_panel: WebRemotePanel):
-    """When server is running, URL is a hyperlink and QR pixmap is stored."""
-    mock_pixmap = MagicMock()
+    """When server is running, URL is a hyperlink and async QR generation is triggered."""
+    def set_pending(url):
+        web_remote_panel._pending_url = url
+
     with patch('openlp.core.ui.webremotepanel.is_thread_finished', return_value=False), \
-         patch.object(web_remote_panel, '_generate_qr_pixmap', return_value=mock_pixmap), \
+         patch.object(web_remote_panel, '_generate_qr_async', side_effect=set_pending) as mock_gen, \
          patch.object(web_remote_panel, '_scale_qr') as mock_scale:
         web_remote_panel.update_display()
 
     assert '<a href="http://192.168.1.100:4316/">' in web_remote_panel.url_label.text()
-    assert web_remote_panel._qr_pixmap is mock_pixmap
     assert web_remote_panel.status_label.isHidden()
+    mock_gen.assert_called_once_with('http://192.168.1.100:4316/')
     mock_scale.assert_called_once()
 
 
@@ -90,6 +95,53 @@ def test_get_ip_address_passthrough(web_remote_panel: WebRemotePanel):
     assert result == '192.168.1.50'
 
 
+def test_on_qr_ready_updates_pixmap(web_remote_panel: WebRemotePanel):
+    """_on_qr_ready converts SVG bytes to a pixmap and triggers scaling."""
+    qr = qrcode.QRCode(box_size=4)
+    qr.add_data('http://example.com/')
+    data = qr.make_image(image_factory=SvgPathFillImage).to_string()
+    web_remote_panel._pending_url = 'http://example.com/'
+
+    with patch.object(web_remote_panel, '_scale_qr') as mock_scale:
+        web_remote_panel._on_qr_ready(data, 'http://example.com/')
+
+    assert web_remote_panel._qr_pixmap is not None
+    assert web_remote_panel._last_url == 'http://example.com/'
+    mock_scale.assert_called_once()
+
+
+def test_on_qr_ready_ignores_stale_result(web_remote_panel: WebRemotePanel):
+    """_on_qr_ready discards a result whose URL no longer matches the pending URL."""
+    web_remote_panel._pending_url = 'http://new.example.com/'
+    with patch.object(web_remote_panel, '_scale_qr') as mock_scale:
+        web_remote_panel._on_qr_ready(b'irrelevant', 'http://old.example.com/')
+
+    assert web_remote_panel._qr_pixmap is None
+    mock_scale.assert_not_called()
+
+
+def test_poll_qr_queue_delivers_result(web_remote_panel: WebRemotePanel):
+    """_poll_qr_queue picks up a completed QR result from the queue and delivers it."""
+    qr = qrcode.QRCode(box_size=4)
+    qr.add_data('http://example.com/')
+    data = qr.make_image(image_factory=SvgPathFillImage).to_string()
+    web_remote_panel._pending_url = 'http://example.com/'
+    web_remote_panel._qr_queue.put((data, 'http://example.com/'))
+
+    with patch.object(web_remote_panel, '_scale_qr'):
+        web_remote_panel._poll_qr_queue()
+
+    assert web_remote_panel._qr_pixmap is not None
+    assert web_remote_panel._last_url == 'http://example.com/'
+
+
+def test_poll_qr_queue_noop_when_empty(web_remote_panel: WebRemotePanel):
+    """_poll_qr_queue does nothing when the queue is empty."""
+    with patch.object(web_remote_panel, '_on_qr_ready') as mock_ready:
+        web_remote_panel._poll_qr_queue()
+    mock_ready.assert_not_called()
+
+
 def test_scale_qr_updates_label(web_remote_panel: WebRemotePanel):
     """_scale_qr sets a scaled pixmap on qr_label when _qr_pixmap is set."""
     from PySide6 import QtGui
@@ -98,7 +150,9 @@ def test_scale_qr_updates_label(web_remote_panel: WebRemotePanel):
     mock_pixmap.scaled.return_value = mock_scaled
     web_remote_panel._qr_pixmap = mock_pixmap
 
-    with patch.object(web_remote_panel.qr_label, 'setPixmap') as mock_set_pixmap:
+    with patch.object(web_remote_panel.qr_label, 'setPixmap') as mock_set_pixmap, \
+         patch.object(web_remote_panel.qr_label, 'width', return_value=200), \
+         patch.object(web_remote_panel.qr_label, 'height', return_value=200):
         web_remote_panel._scale_qr()
 
     mock_pixmap.scaled.assert_called_once()
@@ -108,15 +162,16 @@ def test_scale_qr_updates_label(web_remote_panel: WebRemotePanel):
 def test_scale_qr_noop_when_no_pixmap(web_remote_panel: WebRemotePanel):
     """_scale_qr does nothing when _qr_pixmap is None."""
     web_remote_panel._qr_pixmap = None
-    # Should not raise
-    web_remote_panel._scale_qr()
+    web_remote_panel._scale_qr()  # Should not raise
 
 
 def test_update_display_server_running_skips_qr_generation_for_same_url(web_remote_panel: WebRemotePanel):
-    """QR code is not regenerated on repeated calls with the same URL."""
-    mock_pixmap = MagicMock()
+    """QR generation is not re-triggered when the URL has not changed."""
+    def set_pending(url):
+        web_remote_panel._pending_url = url
+
     with patch('openlp.core.ui.webremotepanel.is_thread_finished', return_value=False), \
-         patch.object(web_remote_panel, '_generate_qr_pixmap', return_value=mock_pixmap) as mock_gen, \
+         patch.object(web_remote_panel, '_generate_qr_async', side_effect=set_pending) as mock_gen, \
          patch.object(web_remote_panel, '_scale_qr'):
         web_remote_panel.update_display()
         web_remote_panel.update_display()
@@ -126,10 +181,12 @@ def test_update_display_server_running_skips_qr_generation_for_same_url(web_remo
 
 def test_update_display_server_running_regenerates_qr_when_url_changes(web_remote_panel: WebRemotePanel,
                                                                          settings: Settings):
-    """QR code is regenerated when the URL changes between calls."""
-    mock_pixmap = MagicMock()
+    """QR generation is triggered again when the URL changes between calls."""
+    def set_pending(url):
+        web_remote_panel._pending_url = url
+
     with patch('openlp.core.ui.webremotepanel.is_thread_finished', return_value=False), \
-         patch.object(web_remote_panel, '_generate_qr_pixmap', return_value=mock_pixmap) as mock_gen, \
+         patch.object(web_remote_panel, '_generate_qr_async', side_effect=set_pending) as mock_gen, \
          patch.object(web_remote_panel, '_scale_qr'):
         web_remote_panel.update_display()
         settings.setValue('api/ip address', '10.0.0.99')
