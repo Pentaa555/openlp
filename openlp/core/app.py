@@ -26,6 +26,7 @@ All the core functions of the OpenLP application including the GUI, settings,
 logging and a plugin framework are contained within the openlp.core module.
 """
 import argparse
+import ctypes
 import logging
 import os
 import sys
@@ -127,6 +128,8 @@ class OpenLP(QtCore.QObject, LogMixin):
         Registry().toggle_suppressing()
         loader()
         Registry().toggle_suppressing()
+        # Keep splash alive — loader() blocks the event loop for a noticeable time
+        QtWidgets.QApplication.processEvents()
         # Set the darkmode based on theme
         set_default_theme(app)
         self.main_window = MainWindow()
@@ -135,8 +138,12 @@ class OpenLP(QtCore.QObject, LogMixin):
         application_stylesheet = get_application_stylesheet()
         if application_stylesheet:
             self.main_window.setStyleSheet(application_stylesheet)
+        # Keep splash alive — MainWindow() creation is the heaviest single step
+        QtWidgets.QApplication.processEvents()
         Registry().execute('bootstrap_initialise')
         State().flush_preconditions()
+        # Keep splash alive — plugin scan can take time on slower machines
+        QtWidgets.QApplication.processEvents()
         Registry().execute('bootstrap_post_set_up')
         self.main_window.show()
         if can_show_splash:
@@ -489,6 +496,11 @@ def main():
         qt_args.extend(['-platform', 'xcb'])
     # Initialise the resources
     qInitResources()
+    if is_win():
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('OpenLP.OpenLP')
+        except Exception:
+            pass
     # Initialise OpenLP
     app = OpenLP()
     Registry.create()
@@ -519,6 +531,7 @@ def main():
     # Instantiating QCoreApplication
     init_webview_custom_schemes()
     application = QtWidgets.QApplication(qt_args)
+    application.setWindowIcon(QtGui.QIcon(':/icon/openlp-logo.svg'))
     application.setAttribute(QtCore.Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings, True)
     # Doing HiDPI adjustments that need to be done after QCoreApplication instantiation.
     apply_dpi_adjustments_stage_application(hidpi_mode, application)

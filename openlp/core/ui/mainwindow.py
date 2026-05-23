@@ -59,6 +59,7 @@ from openlp.core.ui.servicemanager import ServiceManager
 from openlp.core.ui.settingsform import SettingsForm
 from openlp.core.ui.shortcutlistform import ShortcutListForm
 from openlp.core.ui.style import PROGRESSBAR_STYLE, get_library_stylesheet
+from openlp.core.ui.stagedisplay import LivePreviewWindow, StageDisplayWindow, _SIM_W, _SIM_H
 from openlp.core.ui.thememanager import ThemeManager
 from openlp.core.ui.webremotepanel import WebRemotePanel
 from openlp.core.version import get_version
@@ -244,6 +245,10 @@ class Ui_MainWindow(object):
                                                 triggers=self.set_preview_panel_visibility)
         self.view_live_panel = create_action(main_window, 'viewLivePanel', can_shortcuts=True, checked=live_visible,
                                              category=UiStrings().View, triggers=self.set_live_panel_visibility)
+        self.view_stage_display = create_action(main_window, 'viewStageDisplay', can_shortcuts=True, checked=False,
+                                                category=UiStrings().View, triggers=self.toggle_stage_display)
+        self.view_test_screens = create_action(main_window, 'viewTestScreens', can_shortcuts=True, checked=False,
+                                               category=UiStrings().View, triggers=self.toggle_test_screens)
         self.lock_panel = create_action(main_window, 'lockPanel', can_shortcuts=True, checked=panel_locked,
                                         category=UiStrings().View, triggers=self.set_lock_panel)
         action_list.add_category(UiStrings().ViewMode, CategoryOrder.standard_menu)
@@ -340,7 +345,8 @@ class Ui_MainWindow(object):
         add_actions(self.view_menu, (self.view_mode_menu.menuAction(), None, self.view_media_manager_item,
                     self.view_projector_manager_item, self.view_web_remote_item,
                     self.view_service_manager_item, self.view_theme_manager_item,
-                    None, self.view_preview_panel, self.view_live_panel, None, self.lock_panel))
+                    None, self.view_preview_panel, self.view_live_panel, self.view_stage_display,
+                    self.view_test_screens, None, self.lock_panel))
         # i18n add Language Actions
         add_actions(self.settings_language_menu, (self.auto_language_item, None))
         add_actions(self.settings_language_menu, self.language_group.actions())
@@ -452,6 +458,15 @@ class Ui_MainWindow(object):
         self.lock_panel.setText(translate('OpenLP.MainWindow', 'L&ock visibility of the panels'))
         self.lock_panel.setStatusTip(translate('OpenLP.MainWindow', 'Lock visibility of the panels.'))
         self.view_live_panel.setStatusTip(translate('OpenLP.MainWindow', 'Toggle visibility of the Live.'))
+        self.view_stage_display.setText(translate('OpenLP.MainWindow', '&Stage Display'))
+        self.view_stage_display.setToolTip(translate('OpenLP.MainWindow', 'Show or hide the Stage Display window'))
+        self.view_stage_display.setStatusTip(
+            translate('OpenLP.MainWindow', 'Toggle the Stage Display window for the presenter monitor.'))
+        self.view_test_screens.setText(translate('OpenLP.MainWindow', '&Test Screens (Simulate)'))
+        self.view_test_screens.setToolTip(
+            translate('OpenLP.MainWindow', 'Open simulated Audience and Stage windows side-by-side for testing'))
+        self.view_test_screens.setStatusTip(
+            translate('OpenLP.MainWindow', 'Simulate multiple screens on a single monitor for testing.'))
         self.settings_plugin_list_item.setText(translate('OpenLP.MainWindow', '&Manage Plugins'))
         self.settings_plugin_list_item.setStatusTip(translate('OpenLP.MainWindow', 'You can enable and disable plugins '
                                                                                    'from here.'))
@@ -548,6 +563,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         Registry().register_function('theme_change_global', self.default_theme_changed)
         Registry().register_function('config_screen_changed', self.screen_changed)
         Registry().register_function('bootstrap_post_set_up', self.bootstrap_post_set_up)
+        Registry().register_function('bootstrap_completion', self._auto_launch_stage_display)
         # Reset the cursor
         self.application.set_normal_cursor()
         # Starting up web services
@@ -1177,6 +1193,10 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
             self.change_data_directory()
         # Close down WebSocketServer
         self.ws_server.close()
+        # Close down simulated screens if open
+        if hasattr(self, '_sim_live') and self._sim_live is not None:
+            self._sim_live.close()
+        self._close_stage_displays()
         # Close down the display
         self.live_controller.close_displays()
         # Clean temporary files used by services
@@ -1330,6 +1350,87 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
         self.settings.setValue('user interface/live panel', is_visible)
         self.view_live_panel.setChecked(is_visible)
         self.settings.setValue('user interface/is preset layout', False)
+
+    def _close_stage_displays(self):
+        """Close all currently-open Stage Display windows and clear the list."""
+        windows = getattr(self, '_stage_displays', None) or []
+        for w in windows:
+            try:
+                w.close()
+            except Exception:
+                pass
+        self._stage_displays = []
+
+    def _auto_launch_stage_display(self):
+        """Launch the stage display on startup when screens are configured in settings."""
+        selected = self.settings.value('core/stage screens') or []
+        if isinstance(selected, list) and selected:
+            self.toggle_stage_display(True)
+
+    def toggle_stage_display(self, is_visible: bool):
+        """
+        Show or hide the native Stage Display window(s).
+
+        Reads the `core/stage screens` list setting. If empty, opens a single
+        windowed display. Otherwise opens one fullscreen display per selected screen.
+        """
+        if is_visible:
+            self._close_stage_displays()
+            selected = self.settings.value('core/stage screens') or []
+            if not isinstance(selected, list):
+                selected = []
+            screens = QtWidgets.QApplication.screens()
+            valid = [int(i) for i in selected if isinstance(i, int) and 0 <= int(i) < len(screens)]
+            if valid:
+                for screen_idx in valid:
+                    window = StageDisplayWindow(screen_number=screen_idx)
+                    window.show_stage()
+                    self._stage_displays.append(window)
+            else:
+                window = StageDisplayWindow()
+                window.show_stage()
+                self._stage_displays.append(window)
+        else:
+            self._close_stage_displays()
+        self.view_stage_display.setChecked(is_visible)
+
+    def toggle_test_screens(self, is_visible: bool):
+        """
+        Open (or close) a pair of simulated screen windows for single-monitor testing.
+        Left window = Audience view (what the live display shows).
+        Right window = Stage display (what the presenter sees).
+        """
+        if is_visible:
+            avail = QtWidgets.QApplication.primaryScreen().availableGeometry()
+            gap = 4
+            w, h = _SIM_W, _SIM_H
+            total_w = w * 2 + gap
+            start_x = avail.x() + (avail.width() - total_w) // 2
+            start_y = avail.y() + (avail.height() - h) // 2
+            from PySide6 import QtCore
+            live_rect = QtCore.QRect(start_x, start_y, w, h)
+            stage_rect = QtCore.QRect(start_x + w + gap, start_y, w + 250, h)
+
+            if not hasattr(self, '_sim_live') or self._sim_live is None:
+                self._sim_live = LivePreviewWindow()
+            self._sim_live.show_at(live_rect)
+
+            # Simulation mode always uses a single windowed stage display
+            self._close_stage_displays()
+            window = StageDisplayWindow()
+            window.show_stage()
+            window.setGeometry(stage_rect)
+            window.raise_()
+            self._stage_displays.append(window)
+
+            self.view_stage_display.setChecked(True)
+        else:
+            if hasattr(self, '_sim_live') and self._sim_live is not None:
+                self._sim_live.close()
+                self._sim_live = None
+            self._close_stage_displays()
+            self.view_stage_display.setChecked(False)
+        self.view_test_screens.setChecked(is_visible)
 
     def load_settings(self):
         """

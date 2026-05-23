@@ -378,6 +378,19 @@ class Settings(QtCore.QSettings):
         # The other display settings (display position and dimensions) are defined in the ScreenList class due to a
         # circular dependency.
         'core/display on monitor': False,
+        'core/stage screen': -1,
+        'core/stage geometry': b'',
+        'core/stage text mode': 'auto',
+        'core/stage text size': 48,
+        'core/stage clock size': 20,
+        'core/stage clock color': '#FFFF00',  # Yellow — user sets via color picker
+        'core/stage next color': '#888888',  # Gray — user sets via color picker
+        'core/stage next count': 1,  # 1, 2, or 3 next slides to display
+        'core/stage next display': 'first_line',  # 'first_line' or 'full_text'
+        'core/stage screens': [],  # List of screen indices; empty = windowed mode
+        'core/stage next height': 50,
+        'core/stage next font size': 20,
+        'core/stage verse numbers': False,  # show/hide verse numbers on stage display
         'core/override position': False,
         'core/monitor': {},
         'core/application version': '0.0',
@@ -788,6 +801,8 @@ class Settings(QtCore.QSettings):
             'shortcuts/viewMediaManagerItem': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F8)],
             'shortcuts/viewPreviewPanel': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F11)],
             'shortcuts/viewLivePanel': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F12)],
+            'shortcuts/viewStageDisplay': [],
+            'shortcuts/viewTestScreens': [],
             'shortcuts/viewServiceManagerItem': [QtGui.QKeySequence(QtCore.Qt.Key.Key_F9)],
             'shortcuts/webSiteItem': []
         })

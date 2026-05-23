@@ -19,14 +19,17 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>. #
 ##########################################################################
 """
-The screen settings tab in the configuration dialog
+The screen settings tab in the configuration dialog.
+
+Covers audience-display screen selection and generic screen options.
+Stage Display configuration lives in its own tab (see stagedisplaytab.py).
 """
 from PySide6 import QtWidgets
 
 from openlp.core.common.i18n import translate
+from openlp.core.common.registry import Registry
 from openlp.core.display.screens import ScreenList
 from openlp.core.lib.settingstab import SettingsTab
-from openlp.core.common.registry import Registry
 from openlp.core.ui.icons import UiIcons
 from openlp.core.widgets.widgets import ScreenSelectionWidget
 
@@ -60,13 +63,16 @@ class ScreensTab(SettingsTab):
         self.display_on_monitor_check.setObjectName('monitor_combo_box')
         self.generic_group_layout.addWidget(self.display_on_monitor_check)
         self.tab_layout.addWidget(self.generic_group_box)
-        Registry().register_function('config_screen_changed', self.screen_selection_widget.load)
+        self.tab_layout.addStretch()
 
-        self.retranslate_ui()
+        Registry().register_function('config_screen_changed', self._on_screen_changed)
 
     def retranslate_ui(self):
         self.generic_group_box.setTitle(translate('OpenLP.ScreensTab', 'Generic screen settings'))
         self.display_on_monitor_check.setText(translate('OpenLP.ScreensTab', 'Display if a single screen'))
+
+    def _on_screen_changed(self):
+        self.screen_selection_widget.load()
 
     def resizeEvent(self, event=None):
         """
@@ -81,13 +87,11 @@ class ScreensTab(SettingsTab):
         Load the settings to populate the tab
         """
         self.screen_selection_widget.load()
-        # Load generic settings
         self.display_on_monitor_check.setChecked(self.settings.value('core/display on monitor'))
 
     def save(self):
         self.screen_selection_widget.save()
         self.settings.setValue('core/display on monitor', self.display_on_monitor_check.isChecked())
-        # On save update the screens as well
         if self.tab_visited:
             self.settings_form.register_post_process('config_screen_changed')
         self.tab_visited = False

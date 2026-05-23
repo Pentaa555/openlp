@@ -399,8 +399,10 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         if controller.media_player and controller.media_play_item.external_stream:
             controller.media_player.play()
         self.media_volume(controller, get_volume(controller))
-        #     if not start_hidden:
-        self._media_set_visibility(controller, True)
+        # Respect Show Desktop (HideMode.Screen): keep the video widget hidden so it
+        # doesn't cover the desktop. The display button state already reflects the user's intent.
+        should_be_visible = not (controller.is_live and controller.current_hide_mode == HideMode.Screen)
+        self._media_set_visibility(controller, should_be_visible)
         self._media_bar(controller, "play")
         # Start Timer for ui updates
         controller.mediabar.seek_slider.blockSignals(False)
@@ -434,7 +436,7 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         :return: None
         """
         controller.mediabar.blockSignals(True)
-        if controller.media_play_item.is_theme_background:
+        if controller.media_play_item.is_background:
             loop_set = False
             loop_disabled = True
             controller.media_player.toggle_loop(True)
@@ -691,6 +693,7 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         Local function to kill the live media
         """
         self._media_set_visibility(self.live_controller, False)
+        self.live_controller.media_play_item = MediaPlayItem()
 
     def _media_set_visibility(self, controller: SlideController, visible):
         """
