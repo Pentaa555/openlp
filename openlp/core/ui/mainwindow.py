@@ -1380,7 +1380,14 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow, LogMixin, RegistryPropert
             if not isinstance(selected, list):
                 selected = []
             screens = QtWidgets.QApplication.screens()
-            valid = [int(i) for i in selected if isinstance(i, int) and 0 <= int(i) < len(screens)]
+            valid = []
+            for i in selected:
+                try:
+                    idx = int(i)
+                    if 0 <= idx < len(screens):
+                        valid.append(idx)
+                except (TypeError, ValueError):
+                    pass
             if valid:
                 for screen_idx in valid:
                     window = StageDisplayWindow(screen_number=screen_idx)
