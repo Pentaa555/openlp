@@ -235,12 +235,15 @@ class StageDisplayWindow(QtWidgets.QWidget):
         doc.setDocumentMargin(0)
         doc.setPlainText(text)
         doc.setTextWidth(rect.width())
+        words = text.split() or ['']
         lo, hi = 14, max_px
         while lo < hi:
             mid = (lo + hi + 1) // 2
             font.setPixelSize(mid)
             doc.setDefaultFont(font)
-            if doc.size().height() <= rect.height():
+            fm = QtGui.QFontMetrics(font)
+            max_word_w = max(fm.horizontalAdvance(w) for w in words)
+            if doc.size().height() <= rect.height() and max_word_w <= rect.width():
                 lo = mid
             else:
                 hi = mid - 1
@@ -381,7 +384,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
                 self._next_label.clear()
 
             self._current_label.setText(self._current_text)
-            self._apply_font()
+            QtCore.QTimer.singleShot(0, self._apply_font)
         except Exception:
             log.exception('StageDisplayWindow: error refreshing content')
 
