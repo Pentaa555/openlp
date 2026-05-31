@@ -359,10 +359,44 @@ def test_set_default_header_footer(mock_geometry):
     assert theme.font_main_x == 10, 'header x pos should be reset to default of 10'
 
 
+def test_theme_has_size_mode_default(mock_geometry):
+    """
+    Test the Theme constructor sets size_mode defaults
+    """
+    # GIVEN: A new Theme instance
+    # WHEN: constructed with no arguments
+    theme = Theme()
+    # THEN: both zones default to "fixed"
+    assert theme.font_main_size_mode == 'fixed'
+    assert theme.font_footer_size_mode == 'fixed'
+
+
+def test_theme_has_size_min_default(mock_geometry):
+    """
+    Test the Theme constructor sets size_min defaults
+    """
+    # GIVEN: A new Theme instance
+    theme = Theme()
+    # THEN: min sizes are integers with sensible defaults
+    assert theme.font_main_size_min == 20
+    assert theme.font_footer_size_min == 8
+
+
+def test_theme_size_min_is_integer(mock_geometry):
+    """
+    Test that size_min attributes are integers
+    """
+    # GIVEN: A Theme
+    theme = Theme()
+    # THEN: size_min is an int (INTEGER_LIST must include it)
+    assert isinstance(theme.font_main_size_min, int)
+    assert isinstance(theme.font_footer_size_min, int)
+
+
 def check_theme(theme):
     assert '#000000' == theme.background_border_color, 'background_border_color should be "#000000"'
     assert 'solid' == theme.background_type, 'background_type should be "solid"'
     assert 0 == theme.display_vertical_align, 'display_vertical_align should be 0'
     assert theme.font_footer_bold is False, 'font_footer_bold should be False'
     assert 'Arial' == theme.font_main_name, 'font_main_name should be "Arial"'
-    assert 58 == len(theme.__dict__), 'The theme should have 58 attributes'
+    assert 62 == len(theme.__dict__), 'The theme should have 62 attributes'
