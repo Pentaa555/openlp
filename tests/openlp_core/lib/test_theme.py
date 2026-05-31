@@ -376,6 +376,7 @@ def test_theme_has_size_min_default(mock_geometry):
     Test the Theme constructor sets size_min defaults
     """
     # GIVEN: A new Theme instance
+    # WHEN: constructed with no arguments
     theme = Theme()
     # THEN: min sizes are integers with sensible defaults
     assert theme.font_main_size_min == 20
@@ -386,11 +387,16 @@ def test_theme_size_min_is_integer(mock_geometry):
     """
     Test that size_min attributes are integers
     """
-    # GIVEN: A Theme
+    # GIVEN: A Theme and a string value (as would come from XML parsing)
     theme = Theme()
-    # THEN: size_min is an int (INTEGER_LIST must include it)
+    # WHEN: _create_attr is called with 'size_min' and a string value
+    from openlp.core.lib.theme import INTEGER_LIST
+    # THEN: size_min is in INTEGER_LIST so it gets converted to int
+    assert 'size_min' in INTEGER_LIST
+    # AND: _create_attr converts string "20" to int 20
+    theme._create_attr('font_main', 'SizeMin', '20')
     assert isinstance(theme.font_main_size_min, int)
-    assert isinstance(theme.font_footer_size_min, int)
+    assert theme.font_main_size_min == 20
 
 
 def check_theme(theme):
