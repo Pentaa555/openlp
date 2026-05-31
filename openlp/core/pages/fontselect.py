@@ -54,6 +54,8 @@ class FontSelectPage(GridLayoutPage):
     is_shadow_enabled_changed = QtCore.Signal(bool)
     shadow_color_changed = QtCore.Signal(str)
     shadow_size_changed = QtCore.Signal(int)
+    font_size_mode_changed = QtCore.Signal(str)
+    font_size_min_changed = QtCore.Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -108,10 +110,6 @@ class FontSelectPage(GridLayoutPage):
         self.font_size_spinbox.setValue(16)
         self.font_size_spinbox.setObjectName('font_size_spinbox')
         self.layout.addWidget(self.font_size_spinbox, 2, 1)
-        # Word wrap
-        self.wrap_check_box = QtWidgets.QCheckBox(self)
-        self.wrap_check_box.setObjectName('wrap_check_box')
-        self.layout.addWidget(self.wrap_check_box, 3, 1)
         # Line spacing
         self.line_spacing_label = FormLabel(self)
         self.line_spacing_label.setObjectName('line_spacing_label')
@@ -121,22 +119,46 @@ class FontSelectPage(GridLayoutPage):
         self.line_spacing_spinbox.setMaximum(250)
         self.line_spacing_spinbox.setObjectName('line_spacing_spinbox')
         self.layout.addWidget(self.line_spacing_spinbox, 2, 3)
+        # Font size mode (row 3)
+        self.font_size_mode_label = FormLabel(self)
+        self.font_size_mode_label.setObjectName('font_size_mode_label')
+        self.layout.addWidget(self.font_size_mode_label, 3, 0)
+        self.font_size_mode_combo = QtWidgets.QComboBox(self)
+        self.font_size_mode_combo.addItems(['fixed', 'shrink', 'fill', 'bounded'])
+        self.font_size_mode_combo.setObjectName('font_size_mode_combo')
+        self.layout.addWidget(self.font_size_mode_combo, 3, 1)
+        # Min font size (only shown in bounded mode)
+        self.font_size_min_label = FormLabel(self)
+        self.font_size_min_label.setObjectName('font_size_min_label')
+        self.layout.addWidget(self.font_size_min_label, 3, 2)
+        self.font_size_min_spinbox = QtWidgets.QSpinBox(self)
+        self.font_size_min_spinbox.setMinimum(1)
+        self.font_size_min_spinbox.setMaximum(999)
+        self.font_size_min_spinbox.setValue(20)
+        self.font_size_min_spinbox.setObjectName('font_size_min_spinbox')
+        self.layout.addWidget(self.font_size_min_spinbox, 3, 3)
+        self.font_size_min_label.hide()
+        self.font_size_min_spinbox.hide()
+        # Word wrap
+        self.wrap_check_box = QtWidgets.QCheckBox(self)
+        self.wrap_check_box.setObjectName('wrap_check_box')
+        self.layout.addWidget(self.wrap_check_box, 4, 1)
         # Letter spacing
         self.letter_spacing_label = FormLabel(self)
         self.letter_spacing_label.setObjectName('letter_spacing_label')
-        self.layout.addWidget(self.letter_spacing_label, 3, 2)
+        self.layout.addWidget(self.letter_spacing_label, 4, 2)
         self.letter_spacing_spinbox = QtWidgets.QDoubleSpinBox(self)
         self.letter_spacing_spinbox.setMinimum(-250)
         self.letter_spacing_spinbox.setMaximum(250)
         self.letter_spacing_spinbox.setObjectName('letter_spacing_spinbox')
-        self.layout.addWidget(self.letter_spacing_spinbox, 3, 3)
+        self.layout.addWidget(self.letter_spacing_spinbox, 4, 3)
         # Outline
         self.outline_groupbox = QtWidgets.QGroupBox(self)
         self.outline_groupbox.setCheckable(True)
         self.outline_groupbox.setChecked(False)
         self.outline_groupbox.setObjectName('outline_groupbox')
         self.outline_layout = QtWidgets.QGridLayout(self.outline_groupbox)
-        self.layout.addWidget(self.outline_groupbox, 4, 0, 1, 2)
+        self.layout.addWidget(self.outline_groupbox, 5, 0, 1, 2)
         # Outline colour
         self.outline_color_label = FormLabel(self.outline_groupbox)
         self.outline_color_label.setObjectName('outline_color_label')
@@ -158,7 +180,7 @@ class FontSelectPage(GridLayoutPage):
         self.shadow_groupbox.setChecked(False)
         self.shadow_groupbox.setObjectName('shadow_groupbox')
         self.shadow_layout = QtWidgets.QGridLayout(self.shadow_groupbox)
-        self.layout.addWidget(self.shadow_groupbox, 4, 2, 1, 2)
+        self.layout.addWidget(self.shadow_groupbox, 5, 2, 1, 2)
         # Shadow color
         self.shadow_color_label = FormLabel(self.shadow_groupbox)
         self.shadow_color_label.setObjectName('shadow_color_label')
@@ -180,6 +202,8 @@ class FontSelectPage(GridLayoutPage):
         self.style_bold_button.toggled.connect(self._on_style_bold_toggled)
         self.style_italic_button.toggled.connect(self._on_style_italic_toggled)
         self.font_size_spinbox.valueChanged.connect(self._on_font_size_changed)
+        self.font_size_mode_combo.currentTextChanged.connect(self._on_font_size_mode_changed)
+        self.font_size_min_spinbox.valueChanged.connect(self._on_font_size_min_changed)
         self.wrap_check_box.stateChanged.connect(self._on_wrap_changed)
         self.line_spacing_spinbox.valueChanged.connect(self._on_line_spacing_changed)
         self.letter_spacing_spinbox.valueChanged.connect(self._on_letter_spacing_changed)
@@ -204,6 +228,9 @@ class FontSelectPage(GridLayoutPage):
         ))
         self.font_size_label.setText(translate('OpenLP.FontSelectWidget', 'Size:'))
         self.font_size_spinbox.setSuffix(' {unit}'.format(unit=UiStrings().FontSizePtUnit))
+        self.font_size_mode_label.setText(translate('OpenLP.FontSelectWidget', 'Size mode:'))
+        self.font_size_min_label.setText(translate('OpenLP.FontSelectWidget', 'Min size:'))
+        self.font_size_min_spinbox.setSuffix(' {unit}'.format(unit=UiStrings().FontSizePtUnit))
         self.wrap_check_box.setText(translate('OpenLP.FontSelectWidget', 'Word Wrap'))
         self.line_spacing_label.setText(translate('OpenLP.FontSelectWidget', 'Line Spacing:'))
         self.letter_spacing_label.setText(translate('OpenLP.FontSelectWidget', 'Letter Spacing:'))
@@ -229,6 +256,15 @@ class FontSelectPage(GridLayoutPage):
 
     def _on_font_size_changed(self, size):
         self.font_size_changed.emit(size)
+
+    def _on_font_size_mode_changed(self, mode):
+        is_bounded = (mode == 'bounded')
+        self.font_size_min_label.setVisible(is_bounded)
+        self.font_size_min_spinbox.setVisible(is_bounded)
+        self.font_size_mode_changed.emit(mode)
+
+    def _on_font_size_min_changed(self, size):
+        self.font_size_min_changed.emit(size)
 
     def _on_wrap_changed(self, _):
         self.wrap_changed.emit(self.wrap_check_box.isChecked())
@@ -316,6 +352,24 @@ class FontSelectPage(GridLayoutPage):
     @font_size.setter
     def font_size(self, size):
         self.font_size_spinbox.setValue(size)
+
+    @property
+    def font_size_mode(self):
+        return self.font_size_mode_combo.currentText()
+
+    @font_size_mode.setter
+    def font_size_mode(self, mode):
+        idx = self.font_size_mode_combo.findText(mode)
+        if idx >= 0:
+            self.font_size_mode_combo.setCurrentIndex(idx)
+
+    @property
+    def font_size_min(self):
+        return self.font_size_min_spinbox.value()
+
+    @font_size_min.setter
+    def font_size_min(self, size):
+        self.font_size_min_spinbox.setValue(size)
 
     @property
     def wrap(self):

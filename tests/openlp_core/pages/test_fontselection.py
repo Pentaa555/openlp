@@ -663,3 +663,56 @@ def test_set_shadow_size_property(settings):
 
     # THEN: The correct value should be set
     instance.shadow_size_spinbox.setValue.assert_called_once_with(10)
+
+
+def test_font_size_mode_default(settings):
+    # GIVEN: A new FontSelectPage
+    page = FontSelectPage()
+    # THEN: default mode is "fixed"
+    assert page.font_size_mode == 'fixed'
+
+
+def test_font_size_mode_setter(settings):
+    # GIVEN: A FontSelectPage
+    page = FontSelectPage()
+    # WHEN: mode is set to "shrink"
+    page.font_size_mode = 'shrink'
+    # THEN: the property reflects the change
+    assert page.font_size_mode == 'shrink'
+
+
+def test_min_size_hidden_for_non_bounded(settings):
+    # GIVEN: A FontSelectPage
+    page = FontSelectPage()
+    # WHEN: mode is "shrink" (not bounded)
+    page.font_size_mode = 'shrink'
+    # THEN: the min size spinbox is hidden
+    assert page.font_size_min_spinbox.isHidden()
+
+
+def test_min_size_visible_for_bounded(settings):
+    # GIVEN: A FontSelectPage
+    page = FontSelectPage()
+    # WHEN: mode is "bounded"
+    page.font_size_mode = 'bounded'
+    # THEN: the min size spinbox is not hidden (visible flag is set, even without a shown parent)
+    assert not page.font_size_min_spinbox.isHidden()
+
+
+def test_font_size_min_property(settings):
+    # GIVEN: A FontSelectPage
+    page = FontSelectPage()
+    # WHEN: min is set
+    page.font_size_min = 18
+    # THEN: the property reflects the change
+    assert page.font_size_min == 18
+
+
+def test_font_size_mode_changed_signal(settings):
+    # GIVEN: A FontSelectPage with mocked signal
+    page = FontSelectPage()
+    page.font_size_mode_changed = MagicMock()
+    # WHEN: the combobox changes
+    page._on_font_size_mode_changed('fill')
+    # THEN: signal is emitted
+    page.font_size_mode_changed.emit.assert_called_once_with('fill')
