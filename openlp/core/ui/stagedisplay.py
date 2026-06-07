@@ -170,6 +170,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self._current_label = QtWidgets.QLabel()
         self._current_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self._current_label.setWordWrap(True)
+        self._current_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Ignored)
         self._current_label.setStyleSheet('color: #ffffff;')
         root.addWidget(self._current_label, 1)
 
@@ -190,6 +191,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self._next_label = QtWidgets.QLabel()
         self._next_label.setStyleSheet('color: #888888; font-size: 13px;')
         self._next_label.setWordWrap(False)
+        self._next_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Ignored)
         self._next_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft)
         ftr.addWidget(self._next_label, 1)
 
