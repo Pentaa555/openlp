@@ -154,6 +154,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self.setStyleSheet('background-color: #000000;')
         self._connected = False
         self._current_text = ''
+        self._current_image_path = ''
         self._text_mode = 'auto'
         self._text_size = 48
         self._clock_px = 20
@@ -256,6 +257,21 @@ class StageDisplayWindow(QtWidgets.QWidget):
         rect = self._current_label.contentsRect()
         self._current_label.setFont(self._fit_font(self._current_text, rect))
 
+    def _apply_image(self):
+        if not self._current_image_path:
+            return
+        rect = self._current_label.contentsRect()
+        if rect.width() <= 0 or rect.height() <= 0:
+            return
+        pixmap = QtGui.QPixmap(self._current_image_path)
+        if not pixmap.isNull():
+            scaled_pixmap = pixmap.scaled(
+                rect.size(),
+                QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+                QtCore.Qt.TransformationMode.SmoothTransformation
+            )
+            self._current_label.setPixmap(scaled_pixmap)
+
     def _apply_settings(self, *_args):
         """Read stage display settings and update widget geometry / styles."""
         clock_color = '#FFFF00'
@@ -284,7 +300,10 @@ class StageDisplayWindow(QtWidgets.QWidget):
         )
         # Footer height = next slide area setting; clock and next text share the row
         self._footer.setFixedHeight(self._next_h)
-        self._apply_font()
+        if self._current_image_path:
+            self._apply_image()
+        else:
+            self._apply_font()
         # Re-render content to reflect any settings changes (e.g., next slide count/display mode)
         try:
             self._refresh_content()
@@ -293,7 +312,10 @@ class StageDisplayWindow(QtWidgets.QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        QtCore.QTimer.singleShot(0, self._apply_font)
+        if self._current_image_path:
+            QtCore.QTimer.singleShot(0, self._apply_image)
+        else:
+            QtCore.QTimer.singleShot(0, self._apply_font)
 
     # ------------------------------------------------------------------
     # Content methods (called by SlideController)
@@ -317,6 +339,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
 
     def finish_with_current_item(self):
         self._current_text = ''
+        self._current_image_path = ''
         self._current_label.clear()
         self._next_label.clear()
 
@@ -334,12 +357,13 @@ class StageDisplayWindow(QtWidgets.QWidget):
     # ------------------------------------------------------------------
 
     def _refresh_content(self, row=None, *_args):
-        """Read current + next slide text from the live controller and display it."""
+        """Read current + next slide text or image from the live controller and display it."""
         try:
             live = Registry().get('live_controller')
             item = live.service_item
-            if not item or not item.is_text():
+            if not item or (not item.is_text() and not item.is_image()):
                 self._current_text = ''
+                self._current_image_path = ''
                 self._current_label.clear()
                 self._next_label.clear()
                 return
@@ -349,11 +373,17 @@ class StageDisplayWindow(QtWidgets.QWidget):
 
             slides = item.display_slides
             strip_sup = not self._show_verse_numbers
+            
+            self._current_text = ''
+            self._current_image_path = ''
+            
             # Current slide
             if 0 <= row < len(slides):
-                self._current_text = _plain(slides[row].get('text', ''), strip_sup=strip_sup)
-            else:
-                self._current_text = ''
+                if item.is_text():
+                    self._current_text = _plain(slides[row].get('text', ''), strip_sup=strip_sup)
+                elif item.is_image():
+                    self._current_image_path = slides[row].get('path', '')
+
             # Next slides (1-3 based on settings)
             try:
                 settings = Registry().get('settings')
@@ -367,24 +397,31 @@ class StageDisplayWindow(QtWidgets.QWidget):
             for i in range(1, next_count + 1):
                 next_row = row + i
                 if next_row < len(slides):
-                    slide_text = _plain(slides[next_row].get('text', ''), strip_sup=strip_sup)
                     label_prefix = 'NEXT' if i == 1 else f'NEXT+{i-1}'
-                    if display_mode == 'first_line':
-                        lines = slide_text.split('\n')
-                        first_line = lines[0] if lines else ''
-                        if len(first_line) > 80:
-                            first_line = first_line[:77] + '…'
-                        next_slides_text.append(f'{label_prefix} ▸ {first_line}')
-                    else:
-                        next_slides_text.append(f'{label_prefix} ▸ {slide_text}')
+                    if item.is_text():
+                        slide_text = _plain(slides[next_row].get('text', ''), strip_sup=strip_sup)
+                        if display_mode == 'first_line':
+                            lines = slide_text.split('\n')
+                            first_line = lines[0] if lines else ''
+                            if len(first_line) > 80:
+                                first_line = first_line[:77] + '…'
+                            next_slides_text.append(f'{label_prefix} ▸ {first_line}')
+                        else:
+                            next_slides_text.append(f'{label_prefix} ▸ {slide_text}')
+                    elif item.is_image():
+                        slide_title = slides[next_row].get('title', '')
+                        next_slides_text.append(f'{label_prefix} ▸ {slide_title}')
 
             if next_slides_text:
                 self._next_label.setText('\n'.join(next_slides_text))
             else:
                 self._next_label.clear()
 
-            self._current_label.setText(self._current_text)
-            QtCore.QTimer.singleShot(0, self._apply_font)
+            if self._current_image_path:
+                QtCore.QTimer.singleShot(0, self._apply_image)
+            else:
+                self._current_label.setText(self._current_text)
+                QtCore.QTimer.singleShot(0, self._apply_font)
         except Exception:
             log.exception('StageDisplayWindow: error refreshing content')
 
