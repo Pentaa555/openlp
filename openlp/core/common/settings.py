@@ -382,6 +382,7 @@ class Settings(QtCore.QSettings):
         'core/stage geometry': b'',
         'core/stage text mode': 'auto',
         'core/stage text size': 48,
+        'core/stage text size min': 14,
         'core/stage clock size': 20,
         'core/stage clock color': '#FFFF00',  # Yellow — user sets via color picker
         'core/stage next color': '#888888',  # Gray — user sets via color picker

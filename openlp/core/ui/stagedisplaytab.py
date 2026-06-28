@@ -298,6 +298,13 @@ class StageDisplayTab(SettingsTab):
         self.stage_next_font_size_spin.setSuffix(' px')
         stage_layout.addRow(self._lbl_next_font_size, self.stage_next_font_size_spin)
 
+        self.text_size_min_label = QtWidgets.QLabel(self.stage_group_box)
+        self.text_size_min_spinbox = QtWidgets.QSpinBox(self.stage_group_box)
+        self.text_size_min_spinbox.setMinimum(1)
+        self.text_size_min_spinbox.setMaximum(200)
+        self.text_size_min_spinbox.setSuffix(' px')
+        stage_layout.addRow(self.text_size_min_label, self.text_size_min_spinbox)
+
         self._lbl_next_color = QtWidgets.QLabel(self.stage_group_box)
         self.stage_next_color_button = QtWidgets.QPushButton(self.stage_group_box)
         self.stage_next_color_button.setObjectName('stage_next_color_button')
@@ -359,6 +366,10 @@ class StageDisplayTab(SettingsTab):
         self._lbl_next_color.setText(translate('OpenLP.StageDisplayTab', 'Next slide color:'))
         self.stage_next_font_size_spin.setToolTip(
             translate('OpenLP.StageDisplayTab', 'Font size for the next-slide text')
+        )
+        self.text_size_min_label.setText(translate('OpenLP.StageDisplayTab', 'Minimum font size:'))
+        self.text_size_min_spinbox.setToolTip(
+            translate('OpenLP.StageDisplayTab', 'Minimum font size for auto-fit mode')
         )
         self.stage_verse_numbers_checkbox.setText(
             translate('OpenLP.StageDisplayTab', 'Show verse numbers')
@@ -491,6 +502,7 @@ class StageDisplayTab(SettingsTab):
             self.stage_text_auto_radio.setChecked(True)
         self.stage_text_size_spin.setValue(self.settings.value('core/stage text size'))
         self.stage_text_size_spin.setEnabled(mode == 'fixed')
+        self.text_size_min_spinbox.setValue(self.settings.value('core/stage text size min'))
         self.stage_clock_size_spin.setValue(self.settings.value('core/stage clock size'))
         self.stage_next_height_spin.setValue(self.settings.value('core/stage next height'))
         self.stage_next_font_size_spin.setValue(self.settings.value('core/stage next font size'))
@@ -514,6 +526,7 @@ class StageDisplayTab(SettingsTab):
         mode = 'fixed' if self.stage_text_fixed_radio.isChecked() else 'auto'
         self.settings.setValue('core/stage text mode', mode)
         self.settings.setValue('core/stage text size', self.stage_text_size_spin.value())
+        self.settings.setValue('core/stage text size min', self.text_size_min_spinbox.value())
         self.settings.setValue('core/stage clock size', self.stage_clock_size_spin.value())
         self.settings.setValue('core/stage next height', self.stage_next_height_spin.value())
         self.settings.setValue('core/stage next font size', self.stage_next_font_size_spin.value())

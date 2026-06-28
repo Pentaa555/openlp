@@ -157,6 +157,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self._current_image_path = ''
         self._text_mode = 'auto'
         self._text_size = 48
+        self._text_size_min = 14
         self._clock_px = 20
         self._next_h = 50
         self._next_font_px = 20
@@ -220,7 +221,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
     # Auto-sizing font
     # ------------------------------------------------------------------
 
-    def _fit_font(self, text: str, rect: QtCore.QRect) -> QtGui.QFont:
+    def _fit_font(self, text: str, rect: QtCore.QRect, min_px: int = 14) -> QtGui.QFont:
         """Return the largest QFont (pixel size) that fits text in rect.
 
         Uses QTextDocument for measurement — the same engine QLabel uses to
@@ -239,7 +240,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         doc.setPlainText(text)
         doc.setTextWidth(rect.width())
         words = text.split() or ['']
-        lo, hi = 14, max_px
+        lo, hi = min_px, max_px
         while lo < hi:
             mid = (lo + hi + 1) // 2
             font.setPixelSize(mid)
@@ -257,7 +258,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         if not self._current_text:
             return
         rect = self._current_label.contentsRect()
-        self._current_label.setFont(self._fit_font(self._current_text, rect))
+        self._current_label.setFont(self._fit_font(self._current_text, rect, min_px=self._text_size_min))
 
     def _apply_image(self):
         if not self._current_image_path:
@@ -282,6 +283,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
             s = Registry().get('settings')
             self._text_mode = s.value('core/stage text mode')
             self._text_size = s.value('core/stage text size')
+            self._text_size_min = s.value('core/stage text size min')
             self._clock_px = s.value('core/stage clock size')
             self._next_h = s.value('core/stage next height')
             self._next_font_px = s.value('core/stage next font size')
