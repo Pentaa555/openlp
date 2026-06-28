@@ -289,6 +289,8 @@ class ThemeForm(QtWidgets.QWizard, Ui_ThemeWizard, RegistryProperties):
         self.main_area_page.font_name = self.theme.font_main_name
         self.main_area_page.font_color = self.theme.font_main_color
         self.main_area_page.font_size = self.theme.font_main_size
+        self.main_area_page.font_size_mode = self.theme.font_main_size_mode
+        self.main_area_page.font_size_min = self.theme.font_main_size_min
         self.main_area_page.line_spacing = self.theme.font_main_line_adjustment
         self.main_area_page.letter_spacing = self.theme.font_main_letter_adjustment
         self.main_area_page.is_outline_enabled = self.theme.font_main_outline
@@ -309,6 +311,8 @@ class ThemeForm(QtWidgets.QWizard, Ui_ThemeWizard, RegistryProperties):
         self.footer_area_page.is_bold = self.theme.font_footer_bold
         self.footer_area_page.is_italic = self.theme.font_footer_italics
         self.footer_area_page.font_size = self.theme.font_footer_size
+        self.footer_area_page.font_size_mode = self.theme.font_footer_size_mode
+        self.footer_area_page.font_size_min = self.theme.font_footer_size_min
         self.footer_area_page.wrap = self.theme.font_footer_wrap
         self.footer_area_page.line_spacing = self.theme.font_footer_line_adjustment
         self.footer_area_page.letter_spacing = self.theme.font_footer_letter_adjustment
@@ -383,6 +387,8 @@ class ThemeForm(QtWidgets.QWizard, Ui_ThemeWizard, RegistryProperties):
         self.theme.font_main_name = self.main_area_page.font_name
         self.theme.font_main_color = self.main_area_page.font_color
         self.theme.font_main_size = self.main_area_page.font_size
+        self.theme.font_main_size_mode = self.main_area_page.font_size_mode
+        self.theme.font_main_size_min = self.main_area_page.font_size_min
         self.theme.font_main_line_adjustment = self.main_area_page.line_spacing
         self.theme.font_main_letter_adjustment = self.main_area_page.letter_spacing
         self.theme.font_main_outline = self.main_area_page.is_outline_enabled
@@ -399,6 +405,8 @@ class ThemeForm(QtWidgets.QWizard, Ui_ThemeWizard, RegistryProperties):
         self.theme.font_footer_bold = self.footer_area_page.is_bold
         self.theme.font_footer_italics = self.footer_area_page.is_italic
         self.theme.font_footer_size = self.footer_area_page.font_size
+        self.theme.font_footer_size_mode = self.footer_area_page.font_size_mode
+        self.theme.font_footer_size_min = self.footer_area_page.font_size_min
         self.theme.font_footer_wrap = self.footer_area_page.wrap
         self.theme.font_footer_line_adjustment = self.footer_area_page.line_spacing
         self.theme.font_footer_letter_adjustment = self.footer_area_page.letter_spacing
