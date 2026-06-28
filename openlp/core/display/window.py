@@ -254,6 +254,14 @@ class DisplayWindow(QtWidgets.QWidget, RegistryProperties, LogMixin):
         Update the initialised status
         """
         self._is_initialised = is_initialised
+        self.display_watcher.register_event_listener(
+            'overflowAtMinSize', self._on_overflow_at_min_size, transient=False
+        )
+
+    def _on_overflow_at_min_size(self, zone_data):
+        """Called from JS when text still overflows at the minimum font size floor."""
+        zone = str(zone_data.toString()) if hasattr(zone_data, 'toString') else str(zone_data)
+        Registry().execute('live_display_overflow', zone)
 
     def update_from_screen(self, screen):
         """
