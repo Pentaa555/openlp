@@ -1,0 +1,82 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using OpenLP.App.ViewModels;
+using OpenLP.App.Views;
+using OpenLP.Core.Registry;
+using OpenLP.Display;
+using System.Linq;
+
+namespace OpenLP.App;
+
+public partial class App : Application
+{
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var mainVm = new MainWindowViewModel();
+            var mainWindow = new MainWindow
+            {
+                DataContext = mainVm,
+            };
+            desktop.MainWindow = mainWindow;
+
+            // Create DisplayEngine and DisplayWindow
+            var displayWindow = new DisplayWindow();
+            var engine = displayWindow.Engine;
+
+            // Register in Registry so other components can access them
+            Registry.Instance.Register(engine);
+            Registry.Instance.Register(displayWindow);
+
+            // Wire up slide and blank events from the controller to the engine
+            mainVm.SlideController.SlideChanged += slide =>
+            {
+                if (slide != null)
+                    _ = engine.ShowSlide(slide);
+            };
+
+            mainVm.SlideController.BlankChanged += blank =>
+            {
+                _ = engine.SetBlank(blank);
+            };
+
+            // Position DisplayWindow on the secondary screen when the window loads
+            // (screens are accessible once windows are initialized)
+            mainWindow.Opened += (_, _) => PositionDisplayWindow(displayWindow, mainWindow);
+
+            // Show the display window (non-modal)
+            displayWindow.Show();
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void PositionDisplayWindow(DisplayWindow displayWindow, Window mainWindow)
+    {
+        var screens = mainWindow.Screens;
+        if (screens == null) return;
+
+        var allScreens = screens.All
+            .Select((s, i) => new ScreenInfo(
+                Index: i,
+                X: s.Bounds.X,
+                Y: s.Bounds.Y,
+                Width: s.Bounds.Width,
+                Height: s.Bounds.Height,
+                IsPrimary: s.IsPrimary))
+            .ToList();
+
+        if (allScreens.Count == 0) return;
+
+        var target = ScreenManager.SelectDisplayScreen(allScreens);
+        displayWindow.Position = new PixelPoint((int)target.X, (int)target.Y);
+    }
+}
