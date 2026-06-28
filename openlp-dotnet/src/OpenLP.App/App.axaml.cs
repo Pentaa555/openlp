@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using OpenLP.Api.Services;
 using OpenLP.App.ViewModels;
 using OpenLP.App.Views;
 using OpenLP.Core.Registry;
@@ -36,6 +37,10 @@ public partial class App : Application
             Registry.Instance.Register(engine);
             Registry.Instance.Register(displayWindow);
 
+            // Create and register LiveStateService so OpenLP.Api can read it
+            var liveState = new LiveStateService();
+            Registry.Instance.Register(liveState);
+
             // Wire up slide and blank events from the controller to the engine
             mainVm.SlideController.SlideChanged += slide =>
             {
@@ -47,6 +52,16 @@ public partial class App : Application
             {
                 _ = engine.SetBlank(blank);
             };
+
+            // Wire events to LiveStateService
+            mainVm.SlideController.SlideChanged += _ =>
+                liveState.SetSlide(mainVm.SlideController.CurrentSlideIndex);
+
+            mainVm.SlideController.BlankChanged += blank =>
+                liveState.SetBlank(blank);
+
+            mainVm.ServiceManager.ItemActivated += item =>
+                liveState.SetLiveItem(mainVm.ServiceManager.Items.IndexOf(item));
 
             // Position DisplayWindow on the secondary screen when the window loads
             // (screens are accessible once windows are initialized)

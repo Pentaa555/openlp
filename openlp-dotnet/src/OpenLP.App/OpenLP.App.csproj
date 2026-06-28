@@ -27,5 +27,6 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenLP.Core\OpenLP.Core.csproj" />
     <ProjectReference Include="..\OpenLP.Display\OpenLP.Display.csproj" />
+    <ProjectReference Include="..\OpenLP.Api\OpenLP.Api.csproj" />
   </ItemGroup>
 </Project>
