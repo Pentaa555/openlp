@@ -254,6 +254,14 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         self.top_label_horizontal.addWidget(self.top_icon)
         self.top_label_horizontal.addWidget(self.type_label)
         self.top_label_horizontal.addWidget(self.info_label, stretch=1)
+        self._overflow_warning_label = QtWidgets.QLabel(self.panel)
+        self._overflow_warning_label.setStyleSheet(
+            'color: #fa0; background: #2a1a00; border: 1px solid #a84; '
+            'border-radius: 3px; padding: 3px 8px; font-size: 11px;'
+        )
+        self._overflow_warning_label.setWordWrap(True)
+        self._overflow_warning_label.hide()
+        self.top_label_horizontal.addWidget(self._overflow_warning_label)
         # Splitter
         self.splitter = QtWidgets.QSplitter(self.panel)
         self.splitter.setOrientation(QtCore.Qt.Orientation.Vertical)
@@ -1211,6 +1219,18 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         # Update loop state
         self.on_toggle_loop()
 
+    def show_overflow_warning(self, zone=None):
+        msg = translate(
+            'OpenLP.SlideController',
+            'Slide split: text overflowed minimum font size. '
+            'Consider increasing the zone height or minimum size in the theme.'
+        )
+        self._overflow_warning_label.setText(msg)
+        self._overflow_warning_label.show()
+
+    def hide_overflow_warning(self):
+        self._overflow_warning_label.hide()
+
     def on_slide_selected(self):
         """
         Slide selected in controller
@@ -1224,6 +1244,7 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
 
         :param start:
         """
+        self.hide_overflow_warning()
         row = self.preview_widget.current_slide_number()
         Registry().execute('slidecontroller_slide_selected', [self.service_item, self.is_live, row])
         # Only one thread should be in here at the time. If already locked just skip, since the update will be
@@ -1775,3 +1796,4 @@ class LiveController(RegistryBase, SlideController):
         process the bootstrap post setup request
         """
         self.post_set_up()
+        Registry().register_function('live_display_overflow', self.show_overflow_warning)
