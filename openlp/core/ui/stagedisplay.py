@@ -145,10 +145,11 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self._screen_number = screen_number
         if screen_number is not None:
             self.setWindowFlags(
-                QtCore.Qt.WindowType.Window | QtCore.Qt.WindowType.FramelessWindowHint
+                QtCore.Qt.WindowType.Tool | QtCore.Qt.WindowType.FramelessWindowHint |
+                QtCore.Qt.WindowType.WindowStaysOnTopHint
             )
         else:
-            self.setWindowFlags(QtCore.Qt.WindowType.Window)
+            self.setWindowFlags(QtCore.Qt.WindowType.Tool)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.setWindowTitle(translate('OpenLP.StageDisplay', 'Stage Display'))
         self.setStyleSheet('background-color: #000000;')

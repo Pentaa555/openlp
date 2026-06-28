@@ -1,4 +1,4 @@
-i have # -*- coding: utf-8 -*-
+ # -*- coding: utf-8 -*-
 
 ##########################################################################
 # OpenLP - Open Source Lyrics Projection                                 #

@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenLP.App.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="600"
+             x:Class="OpenLP.App.Views.SlideControllerView"
+             x:DataType="vm:SlideControllerViewModel"
+             Background="#1e1e1e">
+
+    <DockPanel>
+
+        <!-- Navigation buttons -->
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                    Height="44" Background="#2d2d30" HorizontalAlignment="Center"
+                    Spacing="8" Margin="8">
+            <Button Content="◀ Prev" Command="{Binding PrevSlideCommand}"
+                    Width="80" Height="32"/>
+            <Button Content="Go Live" Command="{Binding GoLiveCommand}"
+                    Width="80" Height="32" Background="#0078d4" Foreground="White"/>
+            <Button Content="Blank" Command="{Binding ToggleBlankCommand}"
+                    Width="80" Height="32"/>
+            <Button Content="Next ▶" Command="{Binding NextSlideCommand}"
+                    Width="80" Height="32"/>
+        </StackPanel>
+
+        <!-- Preview / Live split -->
+        <Grid RowDefinitions="*,4,*">
+
+            <!-- Preview panel -->
+            <Border Grid.Row="0" Background="#111" Margin="4">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="PREVIEW" Foreground="#aaa"
+                               FontSize="10" FontWeight="Bold" Margin="8,4"/>
+                    <Border Background="#000" CornerRadius="2">
+                        <TextBlock Text="{Binding CurrentSlide.MainText}"
+                                   Foreground="White" FontSize="24"
+                                   TextWrapping="Wrap" TextAlignment="Center"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"
+                                   Margin="16"/>
+                    </Border>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Row="1" Background="#333" ResizeDirection="Rows"/>
+
+            <!-- Live panel -->
+            <Border Grid.Row="2" Background="#111" Margin="4">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                        <TextBlock Text="LIVE" Foreground="#e74c3c"
+                                   FontSize="10" FontWeight="Bold" Margin="8,4,4,4"/>
+                        <TextBlock Text="● BLANK" Foreground="#e74c3c" FontSize="10"
+                                   Margin="4" FontWeight="Bold"
+                                   IsVisible="{Binding IsBlank}"/>
+                    </StackPanel>
+                    <Border Background="#000" CornerRadius="2">
+                        <TextBlock Text="{Binding CurrentSlide.MainText}"
+                                   Foreground="White" FontSize="24"
+                                   TextWrapping="Wrap" TextAlignment="Center"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"
+                                   Margin="16"
+                                   IsVisible="{Binding !IsBlank}"/>
+                    </Border>
+                </DockPanel>
+            </Border>
+
+        </Grid>
+
+    </DockPanel>
+
+</UserControl>

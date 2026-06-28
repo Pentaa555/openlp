@@ -1,0 +1,61 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OpenLP.App.ViewModels"
+        xmlns:views="using:OpenLP.App.Views"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="720"
+        x:Class="OpenLP.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        MinWidth="900" MinHeight="600"
+        Width="1280" Height="720"
+        Background="#1a1a1a">
+
+    <DockPanel LastChildFill="True">
+
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Height="40" Background="#2d2d30">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Margin="4,0">
+                <Button Content="Open Service" Click="OpenServiceClicked" Padding="8,4"/>
+                <Separator Width="1" Background="#555" Margin="4,4"/>
+                <Button Content="Go Live" Command="{Binding SlideController.GoLiveCommand}" Padding="8,4"/>
+                <Button Content="Blank" Command="{Binding SlideController.ToggleBlankCommand}" Padding="8,4"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Status bar -->
+        <Border DockPanel.Dock="Bottom" Height="22" Background="#007acc">
+            <TextBlock Text="Ready" Foreground="White" FontSize="11"
+                       VerticalAlignment="Center" Margin="8,0"/>
+        </Border>
+
+        <!-- Main content: 3-column layout -->
+        <Grid ColumnDefinitions="250,4,*,4,300">
+
+            <!-- Left: placeholder for plugin media library -->
+            <Border Grid.Column="0" Background="#1e1e1e" Padding="4">
+                <StackPanel>
+                    <TextBlock Text="Media Library" Foreground="Gray" FontSize="11"
+                               Margin="4,4,4,8" FontWeight="SemiBold"/>
+                    <TextBlock Text="(Plugins load here)" Foreground="#555" FontSize="11" Margin="4"/>
+                </StackPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Background="#333" ResizeDirection="Columns"/>
+
+            <!-- Center: Slide Controller -->
+            <views:SlideControllerView Grid.Column="2"
+                DataContext="{Binding SlideController}"/>
+
+            <GridSplitter Grid.Column="3" Background="#333" ResizeDirection="Columns"/>
+
+            <!-- Right: Service Manager -->
+            <views:ServiceManagerView Grid.Column="4"
+                DataContext="{Binding ServiceManager}"/>
+
+        </Grid>
+
+    </DockPanel>
+
+</Window>
