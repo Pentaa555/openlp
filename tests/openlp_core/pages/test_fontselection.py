@@ -688,6 +688,7 @@ def test_min_size_hidden_for_non_bounded(settings):
     page.font_size_mode = 'shrink'
     # THEN: the min size spinbox is hidden
     assert page.font_size_min_spinbox.isHidden()
+    assert page.font_size_min_label.isHidden()
 
 
 def test_min_size_visible_for_bounded(settings):
@@ -697,6 +698,7 @@ def test_min_size_visible_for_bounded(settings):
     page.font_size_mode = 'bounded'
     # THEN: the min size spinbox is not hidden (visible flag is set, even without a shown parent)
     assert not page.font_size_min_spinbox.isHidden()
+    assert not page.font_size_min_label.isHidden()
 
 
 def test_font_size_min_property(settings):
@@ -716,3 +718,13 @@ def test_font_size_mode_changed_signal(settings):
     page._on_font_size_mode_changed('fill')
     # THEN: signal is emitted
     page.font_size_mode_changed.emit.assert_called_once_with('fill')
+
+
+def test_font_size_min_changed_signal(settings):
+    # GIVEN: A FontSelectPage with mocked signal
+    page = FontSelectPage()
+    page.font_size_min_changed = MagicMock()
+    # WHEN: the min spinbox changes
+    page._on_font_size_min_changed(12)
+    # THEN: signal is emitted with the correct value
+    page.font_size_min_changed.emit.assert_called_once_with(12)
