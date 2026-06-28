@@ -467,6 +467,34 @@ var Display = {
     return currSlide.clientHeight >= currSlide.scrollHeight;
   },
   /**
+   * Fit text inside mainEl using textFit.js when font_main_size_mode is not 'fixed'.
+   * Fires the 'overflowAtMinSize' bridge event if text still overflows after fitting.
+   * @param {HTMLElement} mainEl - The element containing the text to fit
+   */
+  fitText: function (mainEl) {
+    if (!Display._theme) return;
+    var mode = Display._theme.font_main_size_mode || 'fixed';
+    if (mode === 'fixed') return;
+
+    var maxSize = Display._theme.font_main_size || 40;
+    var minSize = (mode === 'bounded') ? (Display._theme.font_main_size_min || 20) : 6;
+
+    mainEl.style.fontSize = '';
+
+    textFit(mainEl, {
+      multiLine: true,
+      detectMultiLine: true,
+      minFontSize: minSize,
+      maxFontSize: maxSize
+    });
+
+    if (mainEl.scrollHeight > mainEl.clientHeight + 2) {
+      if (typeof window.displayWatcher !== 'undefined') {
+        window.displayWatcher.dispatchEvent('overflowAtMinSize', 'main');
+      }
+    }
+  },
+  /**
    * Generate the OpenLP startup splashscreen
    * @param {string} bg_color - The background color
    * @param {string} image - Path to the splash image
@@ -748,6 +776,10 @@ var Display = {
       Display._slidesContainer.innerHTML = "";
       Display._slidesContainer.prepend(parentSection);
       Display.reinit();
+      if (Display._theme && (Display._theme.font_main_size_mode || 'fixed') !== 'fixed') {
+        var el = document.querySelector('section.text-slides');
+        if (el) setTimeout(function() { Display.fitText(el); }, 0);
+      }
     }
   },
   /**
@@ -1306,6 +1338,10 @@ var Display = {
       if (mainStyle.hasOwnProperty(mainKey)) {
         targetElement.style.setProperty(mainKey, mainStyle[mainKey]);
       }
+    }
+
+    if (is_text && (Display._theme.font_main_size_mode || 'fixed') !== 'fixed') {
+      setTimeout(function() { Display.fitText(targetElement); }, 0);
     }
 
     // Set up the footer
