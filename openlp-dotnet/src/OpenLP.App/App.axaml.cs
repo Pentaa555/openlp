@@ -2,6 +2,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using OpenLP.Api;
+using OpenLP.Api.Hubs;
 using OpenLP.Api.Services;
 using OpenLP.App.ViewModels;
 using OpenLP.App.Views;
@@ -41,6 +45,19 @@ public partial class App : Application
             var liveState = new LiveStateService();
             Registry.Instance.Register(liveState);
 
+            // Start API server in background, sharing our LiveStateService instance
+            var webApp = ApiHost.Build(System.Array.Empty<string>(), liveState);
+            _ = System.Threading.Tasks.Task.Run(() => webApp.RunAsync("http://localhost:4316"));
+
+            // Subscribe StateChanged to broadcast via SignalR
+            var hubContext = webApp.Services.GetRequiredService<IHubContext<SlideHub>>();
+            liveState.StateChanged += () =>
+            {
+                _ = SlideHub.BroadcastSlideChange(hubContext,
+                    liveState.CurrentItemIndex, liveState.CurrentSlideIndex);
+                _ = SlideHub.BroadcastBlank(hubContext, liveState.IsBlank);
+            };
+
             // Wire up slide and blank events from the controller to the engine
             mainVm.SlideController.SlideChanged += slide =>
             {
@@ -62,6 +79,10 @@ public partial class App : Application
 
             mainVm.ServiceManager.ItemActivated += item =>
                 liveState.SetLiveItem(mainVm.ServiceManager.Items.IndexOf(item));
+
+            // Wire UpdateService: keep the REST /service/items list in sync
+            mainVm.ServiceManager.Items.CollectionChanged += (_, _) =>
+                liveState.UpdateService(mainVm.ServiceManager.Items.Select(i => i.Model).ToList());
 
             // Position DisplayWindow on the secondary screen when the window loads
             // (screens are accessible once windows are initialized)

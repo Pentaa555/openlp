@@ -145,6 +145,33 @@ public class LiveStateServiceTests
         Assert.Equal(5, svc.TotalSlides);
     }
 
+    [Fact]
+    public void UpdateService_sets_ServiceItems_and_fires_StateChanged()
+    {
+        var svc = Create();
+        int count = 0;
+        svc.StateChanged += () => count++;
+        var items = new[] { MakeItem("A", slides: 3), MakeItem("B", slides: 2) };
+
+        svc.UpdateService(items);
+
+        Assert.Equal(2, svc.ServiceItems.Count);
+        Assert.Equal("A", svc.ServiceItems[0].Title);
+        Assert.Equal("B", svc.ServiceItems[1].Title);
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public void TotalSlides_returns_correct_count_after_UpdateService_and_SetLiveItem()
+    {
+        var svc = Create();
+
+        svc.UpdateService(new[] { MakeItem("Song", slides: 4), MakeItem("Reading", slides: 7) });
+        svc.SetLiveItem(1);
+
+        Assert.Equal(7, svc.TotalSlides);
+    }
+
     private static ServiceItem MakeItem(string title, int slides = 2) => new ServiceItem
     {
         Title = title,
