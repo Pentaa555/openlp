@@ -554,6 +554,7 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
         """
         super().__init__(*args, **kwargs)
         self.force_page = False
+        self._current_theme_data = None
 
     def calculate_line_count(self):
         """
@@ -609,6 +610,7 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
                     theme_for_preview.background_type = 'image'
                     theme_for_preview.background_filename = image_to_data_uri(frame_path)
             self.set_theme(theme_for_preview, is_sync=True, service_item_type=ServiceItemType.Text)
+            self._current_theme_data = theme_for_preview
             slides = self.format_slide(VERSE, None)
             verses = dict()
             verses['title'] = TITLE
@@ -638,7 +640,9 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
         self.log_debug('format slide')
         if item:
             # Set theme for preview
-            self.set_theme(item.get_theme_data(self.theme_level))
+            theme_data = item.get_theme_data(self.theme_level)
+            self.set_theme(theme_data)
+            self._current_theme_data = theme_data
         # Add line endings after each line of text used for bibles.
         line_end = '<br>'
         if item and item.is_capable(ItemCapabilities.NoLineBreaks):
@@ -736,14 +740,18 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
         :param lines: The text to be fitted on the slide split into lines.
         :param line_end: The text added after each line. Either ``' '`` or ``'<br>``.
         """
+        mode = self._get_font_size_mode()
+        if mode in ('shrink', 'fill'):
+            return ['\n'.join(lines)]
         formatted = []
         previous_html = ''
         previous_raw = ''
         # separator = '<br>'
         separator = line_end
         html_lines = list(map(render_tags, lines))
+        fit_check = self._text_fits_at_min_size if mode == 'bounded' else self._text_fits_on_slide
         # Text too long so go to next page.
-        if not self._text_fits_on_slide(separator.join(html_lines)):
+        if not fit_check(separator.join(html_lines)):
             previous_html, previous_raw = self._binary_chop(
                 formatted, previous_html, previous_raw, html_lines, lines, separator, '')
         else:
@@ -763,6 +771,10 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
         :param lines: The text to be fitted on the slide split into lines.
         :param line_end: The text added after each line. Either ``' '`` or ``'<br>``. This is needed for **bibles**.
         """
+        mode = self._get_font_size_mode()
+        if mode in ('shrink', 'fill'):
+            return ['\n'.join(lines)]
+        fit_check = self._text_fits_at_min_size if mode == 'bounded' else self._text_fits_on_slide
         formatted = []
         previous_html = ''
         previous_raw = ''
@@ -770,16 +782,16 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
             line = line.strip()
             html_line = render_tags(line)
             # Text too long so go to next page.
-            if not self._text_fits_on_slide(previous_html + html_line):
+            if not fit_check(previous_html + html_line):
                 # Check if there was a verse before the current one and append it, when it fits on the page.
                 if previous_html:
-                    if self._text_fits_on_slide(previous_html):
+                    if fit_check(previous_html):
                         formatted.append(previous_raw)
                         previous_html = ''
                         previous_raw = ''
                         # Now check if the current verse will fit, if it does not we have to start to process the verse
                         # word by word.
-                        if self._text_fits_on_slide(html_line):
+                        if fit_check(html_line):
                             previous_html = html_line + line_end
                             previous_raw = line + line_end
                             continue
@@ -857,6 +869,35 @@ class ThemePreviewRenderer(DisplayWindow, LogMixin):
                 highest_index = len(html_list) - 1
                 index = highest_index // 2
         return previous_html, previous_raw
+
+    def _get_font_size_mode(self):
+        theme_data = getattr(self, '_current_theme_data', None)
+        if theme_data is None:
+            return 'fixed'
+        return getattr(theme_data, 'font_main_size_mode', 'fixed')
+
+    def _get_font_size_min(self):
+        theme_data = getattr(self, '_current_theme_data', None)
+        if theme_data is None:
+            return 6
+        return getattr(theme_data, 'font_main_size_min', 6)
+
+    def _text_fits_at_min_size(self, text):
+        """Check if text fits when the font is at the minimum size (for bounded mode)."""
+        if text == '':
+            return True
+        min_size = self._get_font_size_min()
+        orig_size = None
+        theme_data = getattr(self, '_current_theme_data', None)
+        if theme_data is not None:
+            orig_size = theme_data.font_main_size
+            theme_data.font_main_size = min_size
+            self.set_theme(theme_data)
+        result = self._text_fits_on_slide(text)
+        if theme_data is not None and orig_size is not None:
+            theme_data.font_main_size = orig_size
+            self.set_theme(theme_data)
+        return result
 
     def _text_fits_on_slide(self, text):
         """
