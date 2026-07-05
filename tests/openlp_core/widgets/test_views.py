@@ -26,7 +26,8 @@ import pytest
 from types import GeneratorType
 from unittest.mock import MagicMock, call, patch
 
-from PySide6 import QtWidgets
+from PySide6 import QtGui, QtWidgets
+from PySide6.QtMultimediaWidgets import QVideoWidget
 
 from openlp.core.common.i18n import UiStrings
 from openlp.core.common.registry import Registry
@@ -751,3 +752,157 @@ def test_change_slide(preview_widget, state_media):
     preview_widget.change_slide(1)
     # THEN: The current_slide_number should reflect the change.
     assert preview_widget.current_slide_number() == 1, 'The current slide number should  be 1.'
+
+
+def test_live_video_row_low_quality(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock, clapperboard):
+    """
+    A live video (command + media) item should get a stacked-widget row wrapping the static label, with no
+    embedded QVideoWidget, when high quality preview is off (the default).
+    """
+    # GIVEN: A live parent, high quality preview disabled, and a video service item
+    mocked_parent.is_live = True
+    mock_settings.value.side_effect = lambda key: {'advanced/slide max height': 0,
+                                                    'media/live preview high quality': False}.get(key)
+    service_item = MagicMock()
+    service_item.is_text.return_value = False
+    service_item.is_media.return_value = True
+    service_item.is_command.return_value = True
+    service_item.is_capable.return_value = False
+    service_item.slides = [{'title': 'video.mp4', 'path': '/tmp', 'image': clapperboard, 'thumbnail': None}]
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    mocked_viewport_obj = MagicMock()
+    mocked_viewport_obj.return_value.width.return_value = 200
+
+    # WHEN: replace_service_item is called
+    with patch.object(list_preview_widget, 'viewport', mocked_viewport_obj), \
+            patch.object(list_preview_widget, 'setRowHeight'):
+        list_preview_widget.replace_service_item(service_item, 200, 0)
+
+    # THEN: There's a live thumbnail label but no embedded video widget
+    assert list_preview_widget._live_stack is not None
+    assert list_preview_widget._live_label is not None
+    assert list_preview_widget._live_video_widget is None
+    assert list_preview_widget.get_live_video_widget() is None
+
+
+def test_live_video_row_high_quality(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock, clapperboard):
+    """
+    A live video item should get an embedded QVideoWidget in its row when high quality preview is on.
+    """
+    # GIVEN: A live parent, high quality preview enabled, and a video service item
+    mocked_parent.is_live = True
+    mock_settings.value.side_effect = lambda key: {'advanced/slide max height': 0,
+                                                    'media/live preview high quality': True}.get(key)
+    service_item = MagicMock()
+    service_item.is_text.return_value = False
+    service_item.is_media.return_value = True
+    service_item.is_command.return_value = True
+    service_item.is_capable.return_value = False
+    service_item.slides = [{'title': 'video.mp4', 'path': '/tmp', 'image': clapperboard, 'thumbnail': None}]
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    mocked_viewport_obj = MagicMock()
+    mocked_viewport_obj.return_value.width.return_value = 200
+
+    # WHEN: replace_service_item is called
+    with patch.object(list_preview_widget, 'viewport', mocked_viewport_obj), \
+            patch.object(list_preview_widget, 'setRowHeight'):
+        list_preview_widget.replace_service_item(service_item, 200, 0)
+
+    # THEN: An embedded video widget was created for the row
+    assert list_preview_widget._live_video_widget is not None
+    assert list_preview_widget.get_live_video_widget() is list_preview_widget._live_video_widget
+
+
+def test_video_row_not_live_has_no_live_row_state(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock,
+                                                  clapperboard):
+    """
+    A video item in a non-live (Preview) panel should never get live-row state, even with high quality on.
+    """
+    # GIVEN: A non-live parent, high quality preview enabled, and a video service item
+    mocked_parent.is_live = False
+    mock_settings.value.side_effect = lambda key: {'advanced/slide max height': 0,
+                                                    'media/live preview high quality': True}.get(key)
+    service_item = MagicMock()
+    service_item.is_text.return_value = False
+    service_item.is_media.return_value = True
+    service_item.is_command.return_value = True
+    service_item.is_capable.return_value = False
+    service_item.slides = [{'title': 'video.mp4', 'path': '/tmp', 'image': clapperboard, 'thumbnail': None}]
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    mocked_viewport_obj = MagicMock()
+    mocked_viewport_obj.return_value.width.return_value = 200
+
+    # WHEN: replace_service_item is called
+    with patch.object(list_preview_widget, 'viewport', mocked_viewport_obj), \
+            patch.object(list_preview_widget, 'setRowHeight'):
+        list_preview_widget.replace_service_item(service_item, 200, 0)
+
+    # THEN: No live-row state was created
+    assert list_preview_widget._live_stack is None
+    assert list_preview_widget._live_label is None
+    assert list_preview_widget._live_video_widget is None
+
+
+def test_update_live_thumbnail_updates_label(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock):
+    """
+    update_live_thumbnail() should set the pixmap on the live row's label, when there is one.
+    """
+    # GIVEN: A ListPreviewWidget with a live label set directly
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    label = QtWidgets.QLabel()
+    list_preview_widget._live_label = label
+    pixmap = QtGui.QPixmap(10, 10)
+
+    # WHEN: update_live_thumbnail is called
+    list_preview_widget.update_live_thumbnail(pixmap)
+
+    # THEN: The label's pixmap was updated
+    assert label.pixmap().size() == pixmap.size()
+
+
+def test_update_live_thumbnail_noop_without_live_row(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock):
+    """
+    update_live_thumbnail() should silently do nothing when there is no live row.
+    """
+    # GIVEN: A ListPreviewWidget with no live label
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    list_preview_widget._live_label = None
+
+    # WHEN / THEN: Calling update_live_thumbnail must not raise
+    list_preview_widget.update_live_thumbnail(QtGui.QPixmap(10, 10))
+
+
+def test_show_live_video_toggles_stack(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock):
+    """
+    show_live_video() should switch the stack to the video widget page and back.
+    """
+    # GIVEN: A ListPreviewWidget with a stack containing a label and a video widget
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    stack = QtWidgets.QStackedWidget()
+    stack.addWidget(QtWidgets.QLabel())
+    video_widget = QVideoWidget()
+    stack.addWidget(video_widget)
+    list_preview_widget._live_stack = stack
+    list_preview_widget._live_video_widget = video_widget
+
+    # WHEN / THEN: Toggling shows the video widget, then the label
+    list_preview_widget.show_live_video(True)
+    assert stack.currentIndex() == 1
+    list_preview_widget.show_live_video(False)
+    assert stack.currentIndex() == 0
+
+
+def test_show_live_video_noop_in_low_quality_mode(mocked_parent: QtWidgets.QWidget, mock_settings: MagicMock):
+    """
+    show_live_video() should do nothing when there is no embedded video widget (low quality mode).
+    """
+    # GIVEN: A ListPreviewWidget with a stack that has no video widget page
+    list_preview_widget = ListPreviewWidget(mocked_parent, 1)
+    stack = QtWidgets.QStackedWidget()
+    stack.addWidget(QtWidgets.QLabel())
+    list_preview_widget._live_stack = stack
+    list_preview_widget._live_video_widget = None
+
+    # WHEN / THEN: Calling show_live_video must not raise, and the index stays put
+    list_preview_widget.show_live_video(True)
+    assert stack.currentIndex() == 0
