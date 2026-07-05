@@ -424,6 +424,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
 
             self._current_text = ''
             self._current_image_path = ''
+            self._current_video_path = ''
 
             # Current slide
             if 0 <= row < len(slides):
