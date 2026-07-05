@@ -412,6 +412,7 @@ class Settings(QtCore.QSettings):
         'media/preview volume': 0,
         'media/live loop': False,
         'media/preview loop': False,
+        'media/live preview high quality': False,
         'media/db type': 'sqlite',
         'media/db username': '',
         'media/db password': '',
