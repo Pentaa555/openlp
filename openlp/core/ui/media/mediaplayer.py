@@ -76,7 +76,9 @@ class MediaPlayer(MediaBase, LogMixin):
             controller.media_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_X11NetWmWindowTypeDialog)
 
         else:
-            controller.media_widget = QtWidgets.QWidget(display)
+            # Parent to preview_frame (not the WebEngine DisplayWindow) so the
+            # QVideoWidget can be raised above the WebEngine compositor surface.
+            controller.media_widget = QtWidgets.QWidget(controller.preview_frame)
         self.media_player = QMediaPlayer(None)
         self.audio_output = QAudioOutput()
         self.media_player.setAudioOutput(self.audio_output)
