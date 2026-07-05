@@ -30,7 +30,7 @@ Layout (black background):
   │  Text size: [━━━━●━━━]                    14:10:35    │  ← header
   ├───────────────────────────────────────────────────────┤
   │                                                       │
-  │            C U R R E N T   L Y R I C S               │  ← auto-sized
+  │            C U R R E N T   L Y R I C S                │  ← auto-sized
   │                                                       │
   ├───────────────────────────────────────────────────────┤
   │  NEXT ▸  next slide text …                            │  ← footer
@@ -44,6 +44,8 @@ import logging
 import re
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimediaWidgets import QVideoWidget
 
 from openlp.core.common.i18n import translate
 from openlp.core.common.registry import Registry
@@ -156,6 +158,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self._connected = False
         self._current_text = ''
         self._current_image_path = ''
+        self._current_video_path = ''
         self._text_mode = 'auto'
         self._text_size = 48
         self._text_size_min = 14
@@ -168,13 +171,27 @@ class StageDisplayWindow(QtWidgets.QWidget):
         root.setContentsMargins(16, 0, 16, 6)  # No top margin (header removed)
         root.setSpacing(4)
 
-        # --- Current slide text -------------------------------------------
+        # --- Content stack (label for text/images, video widget for media) ---
+        self._content_stack = QtWidgets.QStackedWidget()
+
         self._current_label = QtWidgets.QLabel()
         self._current_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self._current_label.setWordWrap(True)
         self._current_label.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, QtWidgets.QSizePolicy.Policy.Ignored)
         self._current_label.setStyleSheet('color: #ffffff;')
-        root.addWidget(self._current_label, 1)
+        self._content_stack.addWidget(self._current_label)   # index 0 — text / image
+
+        self._video_widget = QVideoWidget()
+        self._video_widget.setStyleSheet('background-color: #000000;')
+        self._content_stack.addWidget(self._video_widget)    # index 1 — video
+
+        self._video_player = QMediaPlayer(self)
+        self._video_audio = QAudioOutput()
+        self._video_player.setAudioOutput(self._video_audio)
+        self._video_player.setVideoOutput(self._video_widget)
+        self._video_audio.setVolume(0.0)   # audio comes from the live display
+
+        root.addWidget(self._content_stack, 1)
 
         # --- Separator -------------------------------------------------------
         sep = QtWidgets.QFrame()
@@ -255,6 +272,29 @@ class StageDisplayWindow(QtWidgets.QWidget):
         font.setPixelSize(lo)
         return font
 
+    def _show_video(self, video_path: str) -> None:
+        """Start video playback in the stage display, or resume if stopped.
+
+        Intentionally leaves a paused video alone — the live operator may have
+        paused it via the pause button and _on_live_media_paused().  Calling
+        play() here would immediately undo that pause.
+        """
+        url = QtCore.QUrl.fromLocalFile(video_path)
+        if self._video_player.source() != url:
+            self._video_player.setSource(url)
+            self._video_player.setLoops(QMediaPlayer.Loops.Infinite)
+            self._video_player.play()
+        elif self._video_player.playbackState() == QMediaPlayer.PlaybackState.StoppedState:
+            # Only restart if fully stopped; leave paused video paused.
+            self._video_player.play()
+        self._content_stack.setCurrentIndex(1)
+
+    def _stop_video(self) -> None:
+        """Stop video and switch back to the text/image label."""
+        if self._video_player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
+            self._video_player.stop()
+        self._content_stack.setCurrentIndex(0)
+
     def _apply_font(self):
         if not self._current_text:
             return
@@ -307,7 +347,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         self._footer.setFixedHeight(self._next_h)
         if self._current_image_path:
             self._apply_image()
-        else:
+        elif not self._current_video_path:
             self._apply_font()
         # Re-render content to reflect any settings changes (e.g., next slide count/display mode)
         try:
@@ -319,7 +359,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         super().resizeEvent(event)
         if self._current_image_path:
             QtCore.QTimer.singleShot(0, self._apply_image)
-        else:
+        elif not self._current_video_path:
             QtCore.QTimer.singleShot(0, self._apply_font)
 
     # ------------------------------------------------------------------
@@ -345,6 +385,8 @@ class StageDisplayWindow(QtWidgets.QWidget):
     def finish_with_current_item(self):
         self._current_text = ''
         self._current_image_path = ''
+        self._current_video_path = ''
+        self._stop_video()
         self._current_label.clear()
         self._next_label.clear()
 
@@ -366,7 +408,7 @@ class StageDisplayWindow(QtWidgets.QWidget):
         try:
             live = Registry().get('live_controller')
             item = live.service_item
-            if not item or (not item.is_text() and not item.is_image()):
+            if not item or (not item.is_text() and not item.is_image() and not item.is_command()):
                 self._current_text = ''
                 self._current_image_path = ''
                 self._current_label.clear()
@@ -376,18 +418,30 @@ class StageDisplayWindow(QtWidgets.QWidget):
             if row is None:
                 row = live.selected_row
 
-            slides = item.display_slides
+            # display_slides only works for text items; images and command items use raw slides
+            slides = item.display_slides if item.is_text() else item.slides
             strip_sup = not self._show_verse_numbers
-            
+
             self._current_text = ''
             self._current_image_path = ''
-            
+
             # Current slide
             if 0 <= row < len(slides):
                 if item.is_text():
                     self._current_text = _plain(slides[row].get('text', ''), strip_sup=strip_sup)
                 elif item.is_image():
-                    self._current_image_path = slides[row].get('path', '')
+                    path = slides[row].get('path', '')
+                    self._current_image_path = str(path) if path else ''
+                else:
+                    # Command item (video): play directly in the stage display video player.
+                    from pathlib import Path as _Path
+                    vid_dir = slides[row].get('path', '')
+                    vid_title = slides[row].get('title', '')
+                    if vid_dir and vid_title:
+                        vid_file = _Path(str(vid_dir)) / vid_title
+                        self._current_video_path = str(vid_file) if vid_file.exists() else ''
+                    else:
+                        self._current_video_path = ''
 
             # Next slides (1-3 based on settings)
             try:
@@ -422,9 +476,13 @@ class StageDisplayWindow(QtWidgets.QWidget):
             else:
                 self._next_label.clear()
 
-            if self._current_image_path:
+            if self._current_video_path:
+                self._show_video(self._current_video_path)
+            elif self._current_image_path:
+                self._stop_video()
                 QtCore.QTimer.singleShot(0, self._apply_image)
             else:
+                self._stop_video()
                 self._current_label.setText(self._current_text)
                 QtCore.QTimer.singleShot(0, self._apply_font)
         except Exception:
@@ -476,6 +534,9 @@ class StageDisplayWindow(QtWidgets.QWidget):
             if not self._connected:
                 live.slidecontroller_changed.connect(self._on_slide_changed)
                 Registry().register_function('config_screen_changed', self._apply_settings)
+                media_ctrl = Registry().get('media_controller')
+                media_ctrl.live_media_paused.connect(self._on_live_media_paused)
+                media_ctrl.live_media_playing.connect(self._on_live_media_playing)
                 self._connected = True
         except Exception:
             log.exception('StageDisplayWindow: failed to register with live controller')
@@ -486,12 +547,26 @@ class StageDisplayWindow(QtWidgets.QWidget):
             live.remove_stage_display(self)
             if self._connected:
                 live.slidecontroller_changed.disconnect(self._on_slide_changed)
+                try:
+                    media_ctrl = Registry().get('media_controller')
+                    media_ctrl.live_media_paused.disconnect(self._on_live_media_paused)
+                    media_ctrl.live_media_playing.disconnect(self._on_live_media_playing)
+                except Exception:
+                    pass
                 self._connected = False
         except Exception:
             pass
 
     def _on_slide_changed(self, *_args):
         self._refresh_content()
+
+    def _on_live_media_paused(self):
+        if self._current_video_path:
+            self._video_player.pause()
+
+    def _on_live_media_playing(self):
+        if self._current_video_path:
+            self._video_player.play()
 
     # ------------------------------------------------------------------
     # Window lifecycle
