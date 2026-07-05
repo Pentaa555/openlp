@@ -293,9 +293,18 @@ class MediaPlayer(MediaBase, LogMixin):
 
     def _start_live_row_preview(self) -> None:
         """
-        Begin updating the Live panel's slide list row with the currently playing video, using the low
-        quality throttled-thumbnail approach.
+        Begin updating the Live panel's slide list row with the currently playing video: either a smooth
+        embedded video widget (high quality) or a throttled downscaled thumbnail (default), depending on
+        the 'media/live preview high quality' setting. Falls back to the thumbnail approach if the row has
+        no embedded video widget to forward frames to (e.g. the setting was off when the row was built, or
+        construction of the embedded widget failed).
         """
+        if self.settings.value('media/live preview high quality'):
+            video_widget = self.controller.preview_widget.get_live_video_widget()
+            if video_widget is not None:
+                self._live_row_video_widget = video_widget
+                self.controller.preview_widget.show_live_video(True)
+                return
         self._live_preview_timer.start()
 
     def _stop_live_row_preview(self) -> None:
@@ -304,6 +313,8 @@ class MediaPlayer(MediaBase, LogMixin):
         """
         self._live_preview_timer.stop()
         self._latest_live_frame = None
+        self._live_row_video_widget = None
+        self.controller.preview_widget.show_live_video(False)
 
     def duration(self) -> int:
         """
