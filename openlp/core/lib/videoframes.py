@@ -144,3 +144,37 @@ def _extract_and_save(theme, path: Path) -> Path | None:
         log.warning('Failed to save preview frame for theme "%s"', theme.theme_name)
         return None
     return path
+
+
+def get_media_video_thumbnail(video_path: Path) -> Path | None:
+    """
+    Return a cached thumbnail PNG for a media service item video file,
+    extracting a frame from the video the first time it is requested.
+
+    Cached under AppLocation media/thumbnails/ keyed by the video's filename stem
+    so subsequent loads are instant.
+
+    :param video_path: Full path to the video file.
+    :return: Path to the cached PNG, or None if extraction failed.
+    """
+    thumb_dir = AppLocation.get_section_data_path('media') / 'thumbnails'
+    thumb_path = thumb_dir / (video_path.stem + '_thumb.png')
+    if thumb_path.exists():
+        return thumb_path
+    if not video_path.exists():
+        log.warning('get_media_video_thumbnail: file not found: %s', video_path)
+        return None
+    image = extract_video_frame(video_path)
+    if image is None:
+        return None
+    if image.width() > _MAX_PREVIEW_WIDTH:
+        image = image.scaled(
+            _MAX_PREVIEW_WIDTH, _MAX_PREVIEW_WIDTH,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    if not image.save(str(thumb_path)):
+        log.warning('get_media_video_thumbnail: failed to save thumbnail for %s', video_path)
+        return None
+    return thumb_path

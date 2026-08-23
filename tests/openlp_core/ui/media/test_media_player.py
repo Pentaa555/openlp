@@ -181,14 +181,15 @@ def test_resize_not_live(base_media_player):
     """
     # GIVEN: A display object and a MediaPlayer instance
     base_media_player.media_widget = MagicMock()
-    base_media_player.controller.preview_display.size.return_value = (10, 10)
+    base_media_player.controller.preview_display.width.return_value = 10
+    base_media_player.controller.preview_display.height.return_value = 10
     base_media_player.controller.is_live = False
 
     # WHEN: resize is called
     base_media_player.resize()
 
     # THEN: The right methods should have been called
-    base_media_player.controller.media_widget.resize.assert_called_with((10, 10))
+    base_media_player.controller.media_widget.setGeometry.assert_called_with(0, 0, 10, 10)
 
 
 def test_play_media(base_media_player):
