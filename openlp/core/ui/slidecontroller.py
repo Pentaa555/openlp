@@ -913,6 +913,27 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
             QtCore.QTimer.singleShot(0, lambda d=display, td=theme_data, s=sit:
                                      d.set_theme(td, service_item_type=s))
 
+    def _get_command_thumbnail(self):
+        """
+        Return a cached thumbnail Path for the current Command service item (video/media),
+        or None if the thumbnail cannot be extracted.
+        """
+        try:
+            slides = self.service_item.slides
+            if not slides:
+                return None
+            slide = slides[0]
+            vid_dir = slide.get('path', '')
+            vid_title = slide.get('title', '')
+            if not vid_dir or not vid_title:
+                return None
+            from pathlib import Path as _Path
+            from openlp.core.lib.videoframes import get_media_video_thumbnail
+            return get_media_video_thumbnail(_Path(str(vid_dir)) / vid_title)
+        except Exception:
+            self.log_exception('_get_command_thumbnail failed')
+            return None
+
     def _process_item(self, service_item, slide_no, is_reloading=False):
         """
         Loads a ServiceItem into the system from ServiceManager. Display the slide number passed.
@@ -1035,7 +1056,33 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
             media_start_ts = time.perf_counter()
             self._set_theme(self.service_item)
             if self.service_item.is_command():
-                self.preview_display.load_verses(media_empty_song, True)
+                _thumb = self._get_command_thumbnail()
+                if _thumb:
+                    # Use set_single_image (fullscreen, theme-independent) rather than the themed
+                    # image-slide pipeline, so a plain video's preview thumbnail can never interact
+                    # with a theme's own video-background rendering (used by songs).
+                    self.preview_display.set_single_image('#000', _thumb)
+                else:
+                    self.preview_display.load_verses(media_empty_song, True)
+                try:
+                    _mw = getattr(self, 'media_widget', None)
+                    _pf = getattr(self, 'preview_frame', None)
+                    self.log_warning(
+                        'PREVIEW_DEBUG thumb={thumb} pd_geom={pd_geom} pd_visible={pd_vis} '
+                        'pf_geom={pf_geom} pw_geom={pw_geom} pw_visible={pw_vis} '
+                        'mw_present={mw_present} mw_geom={mw_geom} mw_visible={mw_vis} mw_parent={mw_parent}'.format(
+                            thumb=_thumb,
+                            pd_geom=self.preview_display.geometry(),
+                            pd_vis=self.preview_display.isVisible(),
+                            pf_geom=_pf.geometry() if _pf else None,
+                            pw_geom=self.preview_widget.geometry(),
+                            pw_vis=self.preview_widget.isVisible(),
+                            mw_present=_mw is not None,
+                            mw_geom=_mw.geometry() if _mw else None,
+                            mw_vis=_mw.isVisible() if _mw else None,
+                            mw_parent=_mw.parent().__class__.__name__ if _mw else None))
+                except Exception:
+                    self.log_exception('PREVIEW_DEBUG logging failed')
             self.on_media_start(self.service_item)
             media_end_ts = time.perf_counter()
             self.log_debug('_process_item media_start={elapsed:.3f}s'.format(elapsed=media_end_ts - media_start_ts))
@@ -1113,6 +1160,14 @@ class SlideController(QtWidgets.QWidget, LogMixin, RegistryProperties):
         else:
             ratio = float(size.width()) / display_with
         self.preview_display.set_scale(ratio)
+        # Keep the media overlay aligned with preview_display after layout changes
+        QtCore.QTimer.singleShot(0, self._sync_preview_media_geometry)
+
+    def _sync_preview_media_geometry(self):
+        """Realign the preview media overlay to sit exactly over preview_display after a layout change."""
+        if not self.is_live and hasattr(self, 'media_widget') and self.media_widget:
+            # media_widget's parent is preview_display itself, so (0, 0) is its correct origin.
+            self.media_widget.setGeometry(0, 0, self.preview_display.width(), self.preview_display.height())
 
     def on_slide_unblank(self):
         """

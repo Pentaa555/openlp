@@ -65,7 +65,11 @@ class MediaBase(RegistryProperties):
         if self.controller.is_live:
             self.controller.media_widget.setGeometry(ScreenList().current.display_geometry)
         else:
-            self.controller.media_widget.resize(self.controller.preview_display.size())
+            # media_widget's parent IS preview_display (see mediaplayer.py setup()), so it
+            # must be positioned at (0, 0) in preview_display's own coordinate space, not at
+            # preview_display's geometry within preview_frame.
+            self.controller.media_widget.setGeometry(0, 0, self.controller.preview_display.width(),
+                                                       self.controller.preview_display.height())
 
     def play(self):
         """
@@ -120,6 +124,11 @@ class MediaBase(RegistryProperties):
         :param status: The visibility status
         """
         self.controller.media_widget.setVisible(status)
+        if not self.controller.is_live and status:
+            # Re-sync geometry (relative to preview_display, its parent) then raise above it
+            self.controller.media_widget.setGeometry(0, 0, self.controller.preview_display.width(),
+                                                       self.controller.preview_display.height())
+            self.controller.media_widget.raise_()
 
     def update_ui(self) -> None:
         """

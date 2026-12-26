@@ -58,6 +58,8 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
     preview_media_tick = QtCore.Signal()
     live_media_stop = QtCore.Signal()
     preview_media_stop = QtCore.Signal()
+    live_media_playing = QtCore.Signal()
+    live_media_paused = QtCore.Signal()
 
     def __init__(self, parent=None):
         """ """
@@ -404,6 +406,8 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         should_be_visible = not (controller.is_live and controller.current_hide_mode == HideMode.Screen)
         self._media_set_visibility(controller, should_be_visible)
         self._media_bar(controller, "play")
+        if controller.is_live:
+            self.live_media_playing.emit()
         # Start Timer for ui updates
         controller.mediabar.seek_slider.blockSignals(False)
         controller.mediabar.volume_slider.blockSignals(False)
@@ -511,6 +515,8 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
             if controller.media_player and controller.media_play_item.media_file:
                 controller.media_player.pause()
         self._media_bar(controller, "pause")
+        if controller.is_live:
+            self.live_media_paused.emit()
         controller.media_play_item.is_playing = MediaState.Paused
         # Add a tick to the timer to prevent it finishing the video before it can loop back or stop
         # If the clip finishes, we hit a bug where we cannot start the video
@@ -577,6 +583,8 @@ class MediaController(QtWidgets.QWidget, RegistryBase, LogMixin, RegistryPropert
         else:
             self._media_set_visibility(controller, False)
         self._media_bar(controller, "stop")
+        if controller.is_live:
+            self.live_media_paused.emit()
         controller.media_play_item.is_playing = MediaState.Stopped
         controller.media_play_item.timer = controller.media_play_item.start_time
         controller.mediabar.seek_slider.setSliderPosition(controller.media_play_item.start_time)

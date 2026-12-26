@@ -72,3 +72,29 @@ def test_uiicons_init(mocked_get_directory: MagicMock, mocked_load_icons: MagicM
     mocked_qta.set_defaults.assert_called_once_with(**icons._default_icon_colors)
     mocked_load_icons.assert_called_once_with(icons._icon_list)
     mocked_build_icon.assert_called_once_with(':/icon/openlp-logo.svg')
+
+
+@patch('openlp.core.ui.icons.qta')
+@patch('openlp.core.ui.icons.build_icon')
+@patch('openlp.core.ui.icons.UiIcons.load_icons')
+@patch('openlp.core.ui.icons.AppLocation.get_directory')
+def test_stage_blank_icon_registered(mocked_get_directory: MagicMock, mocked_load_icons: MagicMock,
+                                     mocked_build_icon: MagicMock, mocked_qta: MagicMock, settings: Settings,
+                                     registry: Registry, request):
+    """Test that the real icon list contains a distinct entry for the Blank Stage action"""
+    # Set up test cleanup
+    def remove_singleton():
+        if UiIcons in Singleton._instances:
+            del Singleton._instances[UiIcons]
+
+    request.addfinalizer(remove_singleton)
+
+    # GIVEN: A mocked out qta module, and no instances already created
+    remove_singleton()
+    mocked_get_directory.return_value = Path('openlp')
+
+    # WHEN: A UiIcons instance is created
+    icons = UiIcons()
+
+    # THEN: The real icon list contains the stage_blank entry, distinct from the other live_* icons
+    assert icons._icon_list['stage_blank'] == {'icon': 'mdi.monitor-off'}
