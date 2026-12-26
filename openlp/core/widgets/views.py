@@ -22,9 +22,11 @@
 The :mod:`listpreviewwidget` is a widget that lists the slides in the slide controller.
 It is based on a QTableWidget but represents its contents in list form.
 """
+import logging
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtMultimediaWidgets import QVideoWidget
 
 from openlp.core.common.i18n import UiStrings
 from openlp.core.common.mixins import RegistryProperties
@@ -32,6 +34,9 @@ from openlp.core.common.platform import is_win
 from openlp.core.common.registry import Registry
 from openlp.core.lib.serviceitem import ItemCapabilities, ServiceItem
 from openlp.core.widgets.layouts import AspectRatioLayout
+
+
+log = logging.getLogger(__name__)
 
 
 SCROLL_HINT = {
@@ -106,6 +111,10 @@ class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
         self.service_item = ServiceItem()
         self.screen_ratio = screen_ratio
         self.auto_row_height = 100
+        # Live video row state (only ever populated for the live controller's video row)
+        self._live_stack = None
+        self._live_label = None
+        self._live_video_widget = None
         # Connect signals
         self.verticalHeader().sectionResized.connect(self.row_resized)
 
@@ -186,6 +195,9 @@ class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
         self.service_item = service_item
         self.setRowCount(0)
         self.clear_list()
+        self._live_stack = None
+        self._live_label = None
+        self._live_video_widget = None
         row = 0
         text = []
         slides = self.service_item.display_slides if self.service_item.is_text() else self.service_item.slides
@@ -224,10 +236,26 @@ class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
                 else:
                     pixmap_ratio = 1
                 label.setPixmap(pixmap)
+                row_content = label
+                is_live_video_row = (getattr(self.parent(), 'is_live', False) and
+                                     self.service_item.is_command() and self.service_item.is_media())
+                if is_live_video_row:
+                    row_content = QtWidgets.QStackedWidget()
+                    row_content.addWidget(label)
+                    if self.settings.value('media/live preview high quality'):
+                        try:
+                            self._live_video_widget = QVideoWidget()
+                            row_content.addWidget(self._live_video_widget)
+                        except Exception:
+                            log.exception('Failed to create embedded live video widget for slide row, '
+                                          'falling back to low quality preview')
+                            self._live_video_widget = None
+                    self._live_stack = row_content
+                    self._live_label = label
                 container = QtWidgets.QWidget()
                 layout = AspectRatioLayout(container, pixmap_ratio)
                 layout.setContentsMargins(0, 0, 0, 0)
-                layout.addWidget(label)
+                layout.addWidget(row_content)
                 container.setLayout(layout)
                 slide_height = width // self.screen_ratio
                 max_img_row_height = self.settings.value('advanced/slide max height')
@@ -287,6 +315,48 @@ class ListPreviewWidget(QtWidgets.QTableWidget, RegistryProperties):
         Returns the number of slides this widget holds.
         """
         return super(ListPreviewWidget, self).rowCount()
+
+    def update_live_thumbnail(self, pixmap):
+        """
+        Update the low quality live video thumbnail for the currently live video row, if there is one.
+        Safe to call at any time -- becomes a silent no-op once the row has been replaced or is not a
+        video row.
+
+        :param QtGui.QPixmap pixmap: The downscaled video frame to display.
+        """
+        if self._live_label is None:
+            return
+        try:
+            self._live_label.setPixmap(pixmap)
+        except RuntimeError:
+            # The underlying C++ QLabel has already been deleted (e.g. the row was replaced).
+            self._live_label = None
+
+    def get_live_video_widget(self):
+        """
+        Return the embedded QVideoWidget for the currently live video row, or None if high quality preview
+        is off, construction failed, or there is no live video row.
+
+        :rtype: QVideoWidget | None
+        """
+        return self._live_video_widget
+
+    def show_live_video(self, is_playing):
+        """
+        Switch the currently live video row between its static thumbnail (index 0) and its embedded live
+        video widget (index 1). No-op if there is no live video row, or no embedded video widget (low
+        quality mode).
+
+        :param bool is_playing: True to show the embedded live video widget, False to show the static
+            thumbnail.
+        """
+        if self._live_stack is None or self._live_video_widget is None:
+            return
+        try:
+            self._live_stack.setCurrentIndex(1 if is_playing else 0)
+        except RuntimeError:
+            self._live_stack = None
+            self._live_video_widget = None
 
 
 class ListWidgetWithDnD(QtWidgets.QListWidget):

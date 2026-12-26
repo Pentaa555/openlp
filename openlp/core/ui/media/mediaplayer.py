@@ -26,7 +26,7 @@ import os
 import re
 import sysconfig
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtMultimedia import QAudioInput, QAudioOutput, QCamera, QMediaDevices, QMediaCaptureSession, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtCore import QUrl
@@ -76,11 +76,23 @@ class MediaPlayer(MediaBase, LogMixin):
             controller.media_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_X11NetWmWindowTypeDialog)
 
         else:
-            controller.media_widget = QtWidgets.QWidget(display)
+            # Parent to preview_frame (not the WebEngine DisplayWindow) so the
+            # QVideoWidget can be raised above the WebEngine compositor surface.
+            controller.media_widget = QtWidgets.QWidget(controller.preview_frame)
         self.media_player = QMediaPlayer(None)
         self.audio_output = QAudioOutput()
         self.media_player.setAudioOutput(self.audio_output)
         self.video_widget = QVideoWidget()
+        if controller.is_live:
+            # Tap the sink that already renders every frame to the real screen -- no output redirection
+            # needed. _on_live_video_frame stores the latest frame cheaply; _update_live_preview_thumbnail
+            # (throttled via this timer) is the only place that pays the conversion cost.
+            self._latest_live_frame = None
+            self._live_row_video_widget = None
+            self._live_preview_timer = QtCore.QTimer()
+            self._live_preview_timer.setInterval(200)
+            self._live_preview_timer.timeout.connect(self._update_live_preview_thumbnail)
+            self.video_widget.videoSink().videoFrameChanged.connect(self._on_live_video_frame)
         layout = QtWidgets.QVBoxLayout(controller.media_widget)
         layout.addWidget(self.video_widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -140,6 +152,30 @@ class MediaPlayer(MediaBase, LogMixin):
             media_controller = Registry().get("media_controller")
             if media_controller:
                 media_controller._update_seek_ui(self.controller)
+
+    def _on_live_video_frame(self, frame) -> None:
+        """
+        Receive every decoded frame from the live screen's video sink. Always stores the latest frame
+        cheaply for the low quality preview timer; when high quality preview is active, also forwards the
+        frame immediately to the Live panel row's embedded video widget.
+        """
+        self._latest_live_frame = frame
+        if self._live_row_video_widget is not None:
+            self._live_row_video_widget.videoSink().setVideoFrame(frame)
+
+    def _update_live_preview_thumbnail(self) -> None:
+        """
+        Convert the latest live video frame into a small pixmap and push it to the Live panel's slide list
+        row. Runs on a low-rate timer so conversion cost is bounded regardless of the video's frame rate --
+        frames arriving between ticks are simply overwritten in _on_live_video_frame and never converted.
+        """
+        if self._latest_live_frame is None or not self._latest_live_frame.isValid():
+            return
+        image = self._latest_live_frame.toImage()
+        if image.isNull():
+            return
+        scaled_image = image.scaledToWidth(160, QtCore.Qt.TransformationMode.SmoothTransformation)
+        self.controller.preview_widget.update_live_thumbnail(QtGui.QPixmap.fromImage(scaled_image))
 
     def toggle_loop(self, loop_required: bool) -> None:
         """
@@ -217,6 +253,8 @@ class MediaPlayer(MediaBase, LogMixin):
                 self.device_audio_input.setMuted(False)
         else:
             self.media_player.play()
+        if self.controller.is_live and self.controller.service_item.is_command():
+            self._start_live_row_preview()
         # TODO handle variable start times for first play
 
     def pause(self) -> None:
@@ -233,6 +271,8 @@ class MediaPlayer(MediaBase, LogMixin):
                 self.device_audio_input.setMuted(True)
         else:
             self.media_player.pause()
+        if self.controller.is_live and self.controller.service_item.is_command():
+            self._stop_live_row_preview()
 
     def stop(self) -> None:
         """
@@ -248,6 +288,33 @@ class MediaPlayer(MediaBase, LogMixin):
                 self.device_audio_input.setMuted(True)
         else:
             self.media_player.stop()
+        if self.controller.is_live and self.controller.service_item.is_command():
+            self._stop_live_row_preview()
+
+    def _start_live_row_preview(self) -> None:
+        """
+        Begin updating the Live panel's slide list row with the currently playing video: either a smooth
+        embedded video widget (high quality) or a throttled downscaled thumbnail (default), depending on
+        the 'media/live preview high quality' setting. Falls back to the thumbnail approach if the row has
+        no embedded video widget to forward frames to (e.g. the setting was off when the row was built, or
+        construction of the embedded widget failed).
+        """
+        if self.settings.value('media/live preview high quality'):
+            video_widget = self.controller.preview_widget.get_live_video_widget()
+            if video_widget is not None:
+                self._live_row_video_widget = video_widget
+                self.controller.preview_widget.show_live_video(True)
+                return
+        self._live_preview_timer.start()
+
+    def _stop_live_row_preview(self) -> None:
+        """
+        Stop updating the Live panel's slide list row and fall back to the static poster thumbnail.
+        """
+        self._live_preview_timer.stop()
+        self._latest_live_frame = None
+        self._live_row_video_widget = None
+        self.controller.preview_widget.show_live_video(False)
 
     def duration(self) -> int:
         """

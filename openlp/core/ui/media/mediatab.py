@@ -58,6 +58,9 @@ class MediaTab(SettingsTab):
         self.auto_start_check_box = QtWidgets.QCheckBox(self.live_media_group_box)
         self.auto_start_check_box.setObjectName('auto_start_check_box')
         self.media_layout.addWidget(self.auto_start_check_box)
+        self.high_quality_preview_check_box = QtWidgets.QCheckBox(self.live_media_group_box)
+        self.high_quality_preview_check_box.setObjectName('high_quality_preview_check_box')
+        self.media_layout.addWidget(self.high_quality_preview_check_box)
         self.left_layout.addWidget(self.live_media_group_box)
         self.left_layout.addStretch()
         self.right_layout.addStretch()
@@ -68,6 +71,9 @@ class MediaTab(SettingsTab):
         """
         self.live_media_group_box.setTitle(translate('MediaPlugin.MediaTab', 'Live Media'))
         self.auto_start_check_box.setText(translate('MediaPlugin.MediaTab', 'Start Live items automatically'))
+        self.high_quality_preview_check_box.setText(
+            translate('MediaPlugin.MediaTab',
+                      'Use high quality video preview in the Live panel (uses more resources)'))
 
     def load(self):
         """
@@ -75,6 +81,7 @@ class MediaTab(SettingsTab):
         """
         self.auto_start_check_box.setChecked(self.settings.value('media/media auto start') ==
                                              QtCore.Qt.CheckState.Checked)
+        self.high_quality_preview_check_box.setChecked(self.settings.value('media/live preview high quality'))
 
     def save(self):
         """
@@ -83,6 +90,9 @@ class MediaTab(SettingsTab):
         setting_key = 'media/media auto start'
         if self.settings.value(setting_key) != self.auto_start_check_box.checkState():
             self.settings.setValue(setting_key, self.auto_start_check_box.checkState())
+        quality_key = 'media/live preview high quality'
+        if self.settings.value(quality_key) != self.high_quality_preview_check_box.isChecked():
+            self.settings.setValue(quality_key, self.high_quality_preview_check_box.isChecked())
 
     def post_set_up(self, post_update=False):
         """
